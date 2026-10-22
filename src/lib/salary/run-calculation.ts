@@ -32,6 +32,8 @@ import {
   DERIVED_ABSENCE_TYPES,
   DERIVED_PREMIUM_TYPES,
   isCalculatedLine,
+  isCalendarVacationLine,
+  ABSENCE_CALENDAR_VACATION_SOURCE,
   VACATION_COMPENSATION_SOURCE,
 } from './calculated-line-items'
 import { validateOneOffTaxLine } from './one-off-tax'
@@ -533,6 +535,17 @@ export async function runSalaryCalculation(
     if (delAbsErr) {
       return { ok: false, code: 'DATABASE_ERROR', details: delAbsErr }
     }
+    // Vibo: the calendar-derived semester row, found by provenance (a manual
+    // vacation line has no calculation_source and is left alone).
+    const { error: delCalVacErr } = await supabase
+      .from('salary_line_items')
+      .delete()
+      .eq('salary_run_employee_id', sre.id)
+      .eq('item_type', 'vacation')
+      .eq('calculation_source', ABSENCE_CALENDAR_VACATION_SOURCE)
+    if (delCalVacErr) {
+      return { ok: false, code: 'DATABASE_ERROR', details: delCalVacErr }
+    }
 
     // 8d. Derive benefit line items from employee_benefits.
     const { data: activeBenefits, error: benefitsErr } = await supabase
@@ -662,6 +675,7 @@ export async function runSalaryCalculation(
         is_net_deduction: false,
         account_number: getLineItemAccount(li.item_type),
         sort_order: 100 + idx,
+        ...(li.item_type === 'vacation' ? { calculation_source: ABSENCE_CALENDAR_VACATION_SOURCE } : {}),
       }))
       const { error: insAbsErr } = await supabase.from('salary_line_items').insert(rows)
       if (insAbsErr) {
@@ -878,12 +892,18 @@ export async function runSalaryCalculation(
     const sickDays = absenceResult.aggregated.sickDays
     const vabDays = absenceResult.aggregated.vabDays
     const parentalDays = absenceResult.aggregated.parentalDays
-    const vacationDays = (sre.line_items || [])
-      .filter((li: Record<string, unknown>) => li.item_type === 'vacation')
-      .reduce(
-        (sum: number, li: Record<string, unknown>) => sum + ((li.quantity as number) || 0),
-        0,
-      )
+    // Manual vacation lines plus the days derived from the calendar this pass
+    // (the previous pass's calendar row is excluded: it was just replaced).
+    const vacationDays =
+      (sre.line_items || [])
+        .filter((li: Record<string, unknown>) => li.item_type === 'vacation' && !isCalendarVacationLine(li))
+        .reduce(
+          (sum: number, li: Record<string, unknown>) => sum + ((li.quantity as number) || 0),
+          0,
+        ) +
+      absenceResult.lineItems
+        .filter((li) => li.item_type === 'vacation')
+        .reduce((sum, li) => sum + li.quantity, 0)
 
     // Keep raw engine tax/net for the calculation trace, but snapshots and
     // run totals must use the same effective withholding as payslips/bank.

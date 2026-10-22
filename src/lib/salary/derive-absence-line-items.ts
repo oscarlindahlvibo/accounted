@@ -62,6 +62,7 @@ export type AbsenceType =
   | 'study'
   | 'unpaid_leave'
   | 'other_leave'
+  | 'vacation'
 
 export interface AbsenceDay {
   absence_date: string // YYYY-MM-DD
@@ -70,7 +71,7 @@ export interface AbsenceDay {
 }
 
 export interface DerivedLineItem {
-  item_type: 'sick_karens' | 'sick_day2_14' | 'sick_day15_plus' | 'vab' | 'parental_leave' | 'unpaid_leave'
+  item_type: 'sick_karens' | 'sick_day2_14' | 'sick_day15_plus' | 'vab' | 'parental_leave' | 'unpaid_leave' | 'vacation'
   description: string
   quantity: number
   amount: number
@@ -617,6 +618,24 @@ export function deriveAbsenceLineItems(input: DeriveInput): DeriveResult {
       amount: -deduction,
       is_taxable: true,
       is_avgift_basis: true,
+      is_vacation_basis: false,
+      is_gross_deduction: false,
+    })
+  }
+
+  // ── Vacation days taken (semesteruttag) ─────────────────────────────────
+  // Vibo: days registered in the calendar become one row of days taken. It
+  // carries amount 0: the månadslön runs on, and the vacation ledger reads the
+  // quantity as taken days.
+  const vacationRows = periodDays.filter(d => d.absence_type === 'vacation')
+  if (vacationRows.length > 0) {
+    lineItems.push({
+      item_type: 'vacation',
+      description: `Semester (${vacationRows.length} dagar)`,
+      quantity: r(sumDays(vacationRows)),
+      amount: 0,
+      is_taxable: false,
+      is_avgift_basis: false,
       is_vacation_basis: false,
       is_gross_deduction: false,
     })

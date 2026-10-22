@@ -4262,6 +4262,7 @@ export const AbsenceTypeSchema = z.enum([
   'study',
   'unpaid_leave',
   'other_leave',
+  'vacation',
 ])
 
 export const UpsertAbsenceDaySchema = z.object({

@@ -8949,6 +8949,8 @@
     "type_unpaid_leave_short": "Tjänstl.",
     "type_other_leave": "Övrig ledighet",
     "type_other_leave_short": "Övrigt",
+    "type_vacation": "Semester",
+    "type_vacation_short": "Semester",
     "error_load_absence": "Kunde inte ladda frånvaro",
     "error_load_worked": "Kunde inte ladda arbetade timmar",
     "unknown_error": "Okänt fel",

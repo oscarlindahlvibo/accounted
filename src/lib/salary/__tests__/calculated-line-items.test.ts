@@ -7,8 +7,10 @@ import { describe, expect, it } from 'vitest'
 import {
   DERIVED_ABSENCE_TYPES,
   DERIVED_PREMIUM_TYPES,
+  ABSENCE_CALENDAR_VACATION_SOURCE,
   isCalculatedLine,
   isCalculatedLineType,
+  isCalendarVacationLine,
   VACATION_COMPENSATION_SOURCE,
 } from '../calculated-line-items'
 
@@ -39,5 +41,19 @@ describe('isCalculatedLine', () => {
     expect(isCalculatedLine({ item_type: 'bonus' })).toBe(false)
     expect(isCalculatedLine({ item_type: 'overtime', source_benefit_id: null, source_recurring_line_id: null })).toBe(false)
     expect(isCalculatedLine({ item_type: 'semesterersattning', calculation_source: null })).toBe(false)
+  })
+})
+
+
+describe('calendar vacation rows (Vibo)', () => {
+  it('is owned by the calculation only when it carries the calendar provenance', () => {
+    expect(isCalendarVacationLine({ item_type: 'vacation', calculation_source: ABSENCE_CALENDAR_VACATION_SOURCE })).toBe(true)
+    expect(isCalendarVacationLine({ item_type: 'vacation', calculation_source: null })).toBe(false)
+    expect(isCalendarVacationLine({ item_type: 'bonus', calculation_source: ABSENCE_CALENDAR_VACATION_SOURCE })).toBe(false)
+    expect(isCalculatedLine({ item_type: 'vacation', calculation_source: ABSENCE_CALENDAR_VACATION_SOURCE })).toBe(true)
+  })
+
+  it('leaves a hand-entered vacation line editable', () => {
+    expect(isCalculatedLine({ item_type: 'vacation' })).toBe(false)
   })
 })

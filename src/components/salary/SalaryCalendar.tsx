@@ -12,7 +12,7 @@ import {
   startOfWeek,
 } from 'date-fns'
 import { enUS, sv } from 'date-fns/locale'
-import {
+import { Sun,
   Activity,
   Baby,
   CalendarPlus,
@@ -61,6 +61,7 @@ type AbsenceType =
   | 'study'
   | 'unpaid_leave'
   | 'other_leave'
+  | 'vacation'
 
 interface AbsenceDay {
   id: string
@@ -106,9 +107,10 @@ const TYPE_META: Record<AbsenceType, AbsenceTypeMeta> = {
   study:         { labelKey: 'type_study',         shortLabelKey: 'type_study_short',         icon: Activity,     pillClass: 'bg-secondary text-secondary-foreground' },
   unpaid_leave:  { labelKey: 'type_unpaid_leave',  shortLabelKey: 'type_unpaid_leave_short',  icon: MinusCircle,  pillClass: 'bg-muted text-muted-foreground' },
   other_leave:   { labelKey: 'type_other_leave',   shortLabelKey: 'type_other_leave_short',   icon: Activity,     pillClass: 'border border-border text-muted-foreground' },
+  vacation:      { labelKey: 'type_vacation',      shortLabelKey: 'type_vacation_short',      icon: Sun,          pillClass: 'bg-primary/10 text-primary' },
 }
 
-const TYPE_ORDER: AbsenceType[] = ['sick', 'vab', 'parental', 'pregnancy', 'care_relative', 'study', 'unpaid_leave', 'other_leave']
+const TYPE_ORDER: AbsenceType[] = ['vacation', 'sick', 'vab', 'parental', 'pregnancy', 'care_relative', 'study', 'unpaid_leave', 'other_leave']
 
 // ─── Component ─────────────────────────────────────────────────────
 

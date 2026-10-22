@@ -17,6 +17,17 @@ import type { SalaryLineItemType, ShiftPremiumItemType } from '@/types'
 
 export const VACATION_COMPENSATION_SOURCE = 'vacation_compensation'
 
+/** Vibo: the 'vacation' row the calculation derives from calendar days (calculation_source). */
+export const ABSENCE_CALENDAR_VACATION_SOURCE = 'absence_calendar'
+
+/** True for the semester row derived from the calendar (a manual vacation line has no source). */
+export function isCalendarVacationLine(line: {
+  item_type?: unknown
+  calculation_source?: unknown
+}): boolean {
+  return line.item_type === 'vacation' && line.calculation_source === ABSENCE_CALENDAR_VACATION_SOURCE
+}
+
 /** True for the semesterersättning row the engine itself derived. */
 export function isAutomaticVacationLine(line: {
   item_type?: unknown
@@ -83,6 +94,7 @@ export function isCalculatedLine(line: {
     Boolean(line.source_benefit_id) ||
     Boolean(line.source_recurring_line_id) ||
     isAutomaticVacationLine(line) ||
+    isCalendarVacationLine(line) ||
     line.item_type === 'oresavrundning'
   )
 }

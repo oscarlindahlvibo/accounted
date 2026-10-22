@@ -8949,6 +8949,8 @@
     "type_unpaid_leave_short": "Unpaid",
     "type_other_leave": "Other leave",
     "type_other_leave_short": "Other",
+    "type_vacation": "Vacation",
+    "type_vacation_short": "Vacation",
     "error_load_absence": "Could not load absence",
     "error_load_worked": "Could not load worked hours",
     "unknown_error": "Unknown error",

@@ -894,3 +894,46 @@ describe('deriveAbsenceLineItems: one working day a week, continuously sick (#28
     expect(result.lineItems.filter(li => li.item_type === 'sick_karens')).toHaveLength(2)
   })
 })
+
+describe('deriveAbsenceLineItems: vacation days from the calendar (Vibo)', () => {
+  it('turns vacation days into one days-taken row with amount 0 and no pay flags', () => {
+    const r = deriveAbsenceLineItems(
+      baseInput({ periodDays: days([['2026-09-07', 'vacation'], ['2026-09-08', 'vacation'], ['2026-09-09', 'vacation']]) }),
+    )
+    expect(r.lineItems).toEqual([
+      {
+        item_type: 'vacation',
+        description: 'Semester (3 dagar)',
+        quantity: 3,
+        amount: 0,
+        is_taxable: false,
+        is_avgift_basis: false,
+        is_vacation_basis: false,
+        is_gross_deduction: false,
+      },
+    ])
+  })
+
+  it('weights a half day by hours and never touches the sick/VAB counts', () => {
+    const r = deriveAbsenceLineItems(
+      baseInput({
+        hoursPerDay: 8,
+        periodDays: [
+          { absence_date: '2026-09-07', absence_type: 'vacation', hours: 8 },
+          { absence_date: '2026-09-08', absence_type: 'vacation', hours: 4 },
+        ],
+      }),
+    )
+    expect(r.lineItems[0].quantity).toBe(1.5)
+    expect(r.aggregated.sickDays).toBe(0)
+    expect(r.aggregated.vabDays).toBe(0)
+  })
+
+  it('does not reduce pay and sits next to other absence rows', () => {
+    const r = deriveAbsenceLineItems(
+      baseInput({ periodDays: days([['2026-09-07', 'vacation'], ['2026-09-18', 'unpaid_leave']]) }),
+    )
+    expect(r.lineItems.map((li) => li.item_type).sort()).toEqual(['unpaid_leave', 'vacation'])
+    expect(r.lineItems.find((li) => li.item_type === 'vacation')?.amount).toBe(0)
+  })
+})
