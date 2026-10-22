@@ -8671,6 +8671,11 @@
     "run_payout_note": "payout {date}"
   },
   "salary_run": {
+    "fora_title": "Fora report",
+    "fora_description": "Download the month's salary basis for collective-agreement insurances as a JSON file to upload to Fora. Choose which employees to include.",
+    "fora_download": "Download Fora file",
+    "fora_missing": "Missing FOK id or start date (set it on the employee page)",
+    "fora_pay_note": "The amount is the month's gross salary.",
     "title": "Payroll run {period}",
     "payment_date_label": "Payment",
     "payment_date_edit_aria": "Change payment date",
@@ -9075,6 +9080,9 @@
     "tax_sidoinkomst_label": "Side income (sidoinkomst, 30 % tax withholding)",
     "tax_sidoinkomst_tooltip": "Check this if this is NOT the person's main employer. A flat 30 % tax is then withheld instead of according to the table.",
     "tax_municipality_label": "Registered municipality (folkbokföringskommun)",
+    "fora_fok_id_label": "Fora: agreement FOK id",
+    "fora_start_date_label": "Fora: agreement start date",
+    "fora_help": "Leave empty if the employee is not reported to Fora. The FOK id and start date are found in Fora or in the previous Fora file.",
     "extra_tax_monthly_label": "Extra tax per month (SEK)",
     "extra_tax_monthly_help": "Voluntary extra tax withheld every month on top of the table tax. Applied automatically at every salary run and shown on the payslip.",
     "tax_municipality_tooltip": "The municipality where the person is registered (as of 1 November the previous year). It determines the tax table (skattetabell) — select a municipality and the table is filled in automatically.",

@@ -3759,6 +3759,9 @@ const EmployeeSchemaBase = z.object({
   tax_municipality: z.string().max(100).optional(),
   // Vibo: voluntary extra tax withheld every month, in kr (added at each run calculation).
   extra_tax_monthly: z.number().min(0).max(1_000_000).default(0),
+  // Vibo: Fora reporting. An employee is reported when the agreement's FOK id is set.
+  fora_fok_id: z.string().regex(/^FOK[0-9]{4,10}$/, 'FOK-id ska se ut som FOK301123').nullable().optional(),
+  fora_start_date: isoDate.nullable().optional(),
   is_sidoinkomst: z.boolean().default(false),
   f_skatt_status: FSkattStatusSchema.default('a_skatt'),
   clearing_number: z.string().max(10).optional(),

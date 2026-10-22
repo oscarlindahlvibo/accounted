@@ -4535,6 +4535,9 @@ export interface Employee {
   tax_municipality: string | null
   /** Vibo: voluntary extra tax withheld every month (kr). */
   extra_tax_monthly: number
+  /** Vibo: Fora agreement id (FOK...) and the agreement start; null = not reported to Fora. */
+  fora_fok_id: string | null
+  fora_start_date: string | null
   jamkning_percentage: number | null
   jamkning_valid_from: string | null
   jamkning_valid_to: string | null

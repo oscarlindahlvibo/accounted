@@ -3338,6 +3338,8 @@ describe('UpdateEmployeeSchema clearing optional fields', () => {
     'jamkning_percentage',
     'jamkning_valid_from',
     'jamkning_valid_to',
+    'fora_fok_id',
+    'fora_start_date',
   ]
 
   it.each(CLEARABLE)('accepts null for %s and keeps it in the parsed patch', (field) => {

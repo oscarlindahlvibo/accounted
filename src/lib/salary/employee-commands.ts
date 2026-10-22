@@ -52,6 +52,8 @@ const WRITABLE_COLUMNS = new Set([
   'tax_column',
   'tax_municipality',
   'extra_tax_monthly',
+  'fora_fok_id',
+  'fora_start_date',
   'is_sidoinkomst',
   'f_skatt_status',
   'clearing_number',

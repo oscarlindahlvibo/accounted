@@ -8671,6 +8671,11 @@
     "run_payout_note": "utbetalning {date}"
   },
   "salary_run": {
+    "fora_title": "Fora-rapport",
+    "fora_description": "Ladda ner månadens löneunderlag för kollektivavtalsförsäkringar som JSON-fil att ladda upp hos Fora. Välj vilka anställda som ska vara med.",
+    "fora_download": "Ladda ner Fora-fil",
+    "fora_missing": "Saknar FOK-id eller startdatum (ange på den anställdas sida)",
+    "fora_pay_note": "Beloppet är bruttolönen för månaden.",
     "title": "Lönekörning {period}",
     "payment_date_label": "Utbetalning",
     "payment_date_edit_aria": "Ändra utbetalningsdag",
@@ -9075,6 +9080,9 @@
     "tax_sidoinkomst_label": "Sidoinkomst (30 % skatteavdrag)",
     "tax_sidoinkomst_tooltip": "Kryssa i om detta INTE är personens huvudarbetsgivare. Då dras en fast skatt på 30 % istället för enligt tabell.",
     "tax_municipality_label": "Folkbokföringskommun",
+    "fora_fok_id_label": "Fora: avtalets FOK-id",
+    "fora_start_date_label": "Fora: avtalets startdatum",
+    "fora_help": "Lämna tomt om den anställde inte ska rapporteras till Fora. FOK-id och startdatum hittar du i Fora eller i den tidigare Fora-filen.",
     "extra_tax_monthly_label": "Extra skatt per månad (kr)",
     "extra_tax_monthly_help": "Frivillig extra skatt som dras varje månad utöver tabellskatten. Läggs på automatiskt vid varje lönekörning och visas på lönespecen.",
     "tax_municipality_tooltip": "Kommunen där personen är folkbokförd (per 1 november föregående år). Den avgör skattetabellen — välj kommun så fylls tabellen i automatiskt.",

@@ -52,6 +52,7 @@ import {
 import { roundOre } from '@/lib/money'
 import { formatCurrency } from '@/lib/utils'
 import type { EmployeeMasked, SalaryRunEmployee } from '@/types'
+import { ForaExportPanel } from '@/components/salary/run/ForaExportPanel'
 
 /** The fields of GET /api/expense-claims?status=registered the run page reads. */
 interface OpenClaimRow {
@@ -976,6 +977,11 @@ export default function SalaryRunPage({ params }: { params: Promise<{ id: string
           />
         )}
       </div>
+
+      {/* Vibo: Fora report (kollektivavtalsförsäkringar), JSON for Fora's upload. */}
+      {run.status !== 'draft' && canWrite && (
+        <ForaExportPanel salaryRunId={id} periodLabel={periodLabel} employees={employees} />
+      )}
 
       {/* Payment file: available once the run is approved, but only when there
           is something to pay out. A zero-payout run generates no file rows. */}

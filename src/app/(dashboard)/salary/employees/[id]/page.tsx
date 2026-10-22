@@ -180,6 +180,9 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
       tax_table_number: tax?.tax_table_number ?? undefined,
       tax_column: tax?.tax_column ?? undefined,
       tax_municipality: tax?.tax_municipality || undefined,
+      // Vibo: Fora reporting (empty = not reported). Cleared with null like other optional text.
+      fora_fok_id: clearableField(((form.get('fora_fok_id') as string | null) ?? '').trim().toUpperCase(), employee?.fora_fok_id),
+      fora_start_date: clearableField(form.get('fora_start_date'), employee?.fora_start_date),
       // Vibo: voluntary extra tax per month. Always sent when the field is on the form (empty = 0).
       extra_tax_monthly: form.has('extra_tax_monthly')
         ? Math.max(0, parseFloat(String(form.get('extra_tax_monthly') ?? '').replace(',', '.')) || 0)
@@ -460,6 +463,9 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
           )}
         </DefRow>
         <DefRow label={t('tax_municipality_label')}>{employee.tax_municipality || <DefEmpty />}</DefRow>
+        <DefRow label={t('fora_fok_id_label')}>
+          {employee.fora_fok_id ? `${employee.fora_fok_id}${employee.fora_start_date ? ` (${employee.fora_start_date})` : ''}` : <DefEmpty />}
+        </DefRow>
         <DefRow label={t('extra_tax_monthly_label')}>
           {Number(employee.extra_tax_monthly) > 0 ? `${Number(employee.extra_tax_monthly).toLocaleString('sv-SE')} kr` : <DefEmpty />}
         </DefRow>
@@ -758,6 +764,29 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                       disabled={!canWrite}
                     />
                     <p className="text-xs text-muted-foreground">{t('extra_tax_monthly_help')}</p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 md:max-w-xl md:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="fora_fok_id">{t('fora_fok_id_label')}</Label>
+                      <Input
+                        id="fora_fok_id"
+                        name="fora_fok_id"
+                        placeholder="FOK301123"
+                        defaultValue={employee.fora_fok_id ?? ''}
+                        disabled={!canWrite}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="fora_start_date">{t('fora_start_date_label')}</Label>
+                      <Input
+                        id="fora_start_date"
+                        name="fora_start_date"
+                        type="date"
+                        defaultValue={employee.fora_start_date ?? ''}
+                        disabled={!canWrite}
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground md:col-span-2">{t('fora_help')}</p>
                   </div>
                   {fSkattVerifiedLabel && (
                     <p className="text-xs text-muted-foreground">{fSkattVerifiedLabel}</p>
