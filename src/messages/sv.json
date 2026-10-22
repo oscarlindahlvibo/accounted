@@ -9075,6 +9075,8 @@
     "tax_sidoinkomst_label": "Sidoinkomst (30 % skatteavdrag)",
     "tax_sidoinkomst_tooltip": "Kryssa i om detta INTE är personens huvudarbetsgivare. Då dras en fast skatt på 30 % istället för enligt tabell.",
     "tax_municipality_label": "Folkbokföringskommun",
+    "extra_tax_monthly_label": "Extra skatt per månad (kr)",
+    "extra_tax_monthly_help": "Frivillig extra skatt som dras varje månad utöver tabellskatten. Läggs på automatiskt vid varje lönekörning och visas på lönespecen.",
     "tax_municipality_tooltip": "Kommunen där personen är folkbokförd (per 1 november föregående år). Den avgör skattetabellen — välj kommun så fylls tabellen i automatiskt.",
     "tax_table_label": "Skattetabell",
     "tax_table_tooltip": "Skatteverkets tabell 29–42, baserad på kommunens totala skattesats. Härleds automatiskt från folkbokföringskommunen.",

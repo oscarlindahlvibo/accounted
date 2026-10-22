@@ -61,6 +61,7 @@ import { vaxaStodRefundWarning } from './vaxa-stod'
 import type { WorkedDayShift } from './shift-premium-engine'
 import type { Logger } from '@/lib/logger'
 import type { SalaryLineItemType, ShiftPremiumRule, ShiftPremiumItemType } from '@/types'
+import { resolveExtraTaxOverride } from '@/lib/salary/extra-tax'
 
 /**
  * Effective hourly rate used as the base for shift-premium computation.
@@ -886,7 +887,17 @@ export async function runSalaryCalculation(
 
     // Keep raw engine tax/net for the calculation trace, but snapshots and
     // run totals must use the same effective withholding as payslips/bank.
-    const effectiveTax = sre.tax_withheld_override ?? result.taxWithheld
+    // Vibo: the employee's monthly extra tax rides on the run row as an
+    // automatic tax override (manual overrides win), so booking, bank file,
+    // payslip and AGI pick it up through tax_withheld_override.
+    const extraTax = resolveExtraTaxOverride({
+      engineTax: result.taxWithheld,
+      extraTaxMonthly: emp.extra_tax_monthly,
+      currentOverride: sre.tax_withheld_override,
+      currentReason: sre.override_reason,
+      hasOtherOverrides: sre.avgifter_amount_override != null || sre.avgifter_basis_override != null,
+    })
+    const effectiveTax = extraTax.override ?? result.taxWithheld
     const effectiveNet = roundOre(result.netSalary + result.taxWithheld - effectiveTax)
 
     // 8g. Write the per-employee row. Mirrors calendar-derived hours into the
@@ -905,6 +916,8 @@ export async function runSalaryCalculation(
         benefit_values: result.benefitValues,
         taxable_income: result.taxableIncome,
         tax_withheld: result.taxWithheld,
+        tax_withheld_override: extraTax.override,
+        override_reason: extraTax.reason,
         net_deductions: result.netDeductions,
         net_salary: result.netSalary,
         avgifter_rate: result.avgifterRate,

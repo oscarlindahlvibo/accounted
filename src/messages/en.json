@@ -9075,6 +9075,8 @@
     "tax_sidoinkomst_label": "Side income (sidoinkomst, 30 % tax withholding)",
     "tax_sidoinkomst_tooltip": "Check this if this is NOT the person's main employer. A flat 30 % tax is then withheld instead of according to the table.",
     "tax_municipality_label": "Registered municipality (folkbokföringskommun)",
+    "extra_tax_monthly_label": "Extra tax per month (SEK)",
+    "extra_tax_monthly_help": "Voluntary extra tax withheld every month on top of the table tax. Applied automatically at every salary run and shown on the payslip.",
     "tax_municipality_tooltip": "The municipality where the person is registered (as of 1 November the previous year). It determines the tax table (skattetabell) — select a municipality and the table is filled in automatically.",
     "tax_table_label": "Tax table (skattetabell)",
     "tax_table_tooltip": "Skatteverket's tables 29–42, based on the municipality's total tax rate. Derived automatically from the registered municipality.",

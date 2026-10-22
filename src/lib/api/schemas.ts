@@ -3757,6 +3757,8 @@ const EmployeeSchemaBase = z.object({
   tax_table_number: z.number().int().min(29).max(42).optional(),
   tax_column: z.number().int().min(1).max(6).default(1),
   tax_municipality: z.string().max(100).optional(),
+  // Vibo: voluntary extra tax withheld every month, in kr (added at each run calculation).
+  extra_tax_monthly: z.number().min(0).max(1_000_000).default(0),
   is_sidoinkomst: z.boolean().default(false),
   f_skatt_status: FSkattStatusSchema.default('a_skatt'),
   clearing_number: z.string().max(10).optional(),
@@ -3909,6 +3911,7 @@ const EmployeeSchemaPatchBase = EmployeeSchemaBase.extend({
   workdays_per_week: z.number().min(1).max(7),
   salary_type: SalaryTypeSchema,
   tax_column: z.number().int().min(1).max(6),
+  extra_tax_monthly: z.number().min(0).max(1_000_000),
   is_sidoinkomst: z.boolean(),
   f_skatt_status: FSkattStatusSchema,
   vacation_rule: VacationRuleSchema,

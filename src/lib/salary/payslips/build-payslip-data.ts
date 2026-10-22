@@ -20,6 +20,7 @@ import type { PayslipData, PayslipLineItem } from '@/lib/salary/pdf/payslip-temp
 import { hasCustomDeviationWindow, runDeviationWindow } from '@/lib/salary/deviation-period'
 import { decryptPersonnummer, maskPersonnummer } from '@/lib/salary/personnummer'
 import { VAXA_STOD_REFUND_STEP_LABEL } from '@/lib/salary/vaxa-stod'
+import { isAutoExtraTaxReason } from '@/lib/salary/extra-tax'
 
 const EMPLOYMENT_LABELS: Record<string, string> = {
   employee: 'Anställd',
@@ -204,7 +205,7 @@ export function buildPayslipData(params: {
   const reason = (sre.override_reason as string | null) || 'manuell justering'
   if (sre.tax_withheld_override !== null && sre.tax_withheld_override !== undefined) {
     overrideSteps.push({
-      label: 'Manuell justering: Skatteavdrag',
+      label: isAutoExtraTaxReason(reason) ? 'Skatteavdrag inkl. extra skatt' : 'Manuell justering: Skatteavdrag',
       formula: reason,
       output: Number(sre.tax_withheld_override),
     })

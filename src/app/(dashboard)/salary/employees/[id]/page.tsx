@@ -180,6 +180,10 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
       tax_table_number: tax?.tax_table_number ?? undefined,
       tax_column: tax?.tax_column ?? undefined,
       tax_municipality: tax?.tax_municipality || undefined,
+      // Vibo: voluntary extra tax per month. Always sent when the field is on the form (empty = 0).
+      extra_tax_monthly: form.has('extra_tax_monthly')
+        ? Math.max(0, parseFloat(String(form.get('extra_tax_monthly') ?? '').replace(',', '.')) || 0)
+        : undefined,
       // Jämkning: the three keys are sent with explicit values (null = clear
       // the beslut; the route spreads the body so null reaches the UPDATE)
       // only when the inputs were visible (A-skatt, not sidoinkomst) and the
@@ -456,6 +460,9 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
           )}
         </DefRow>
         <DefRow label={t('tax_municipality_label')}>{employee.tax_municipality || <DefEmpty />}</DefRow>
+        <DefRow label={t('extra_tax_monthly_label')}>
+          {Number(employee.extra_tax_monthly) > 0 ? `${Number(employee.extra_tax_monthly).toLocaleString('sv-SE')} kr` : <DefEmpty />}
+        </DefRow>
         <DefRow label={t('tax_table_label')}>
           {employee.tax_table_number != null ? (
             <span className="tabular-nums">{employee.tax_table_number}</span>
@@ -738,6 +745,20 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                       jamkning_valid_to: employee.jamkning_valid_to ?? null,
                     }}
                   />
+                  <div className="space-y-2 md:max-w-xs">
+                    <Label htmlFor="extra_tax_monthly">{t('extra_tax_monthly_label')}</Label>
+                    <Input
+                      id="extra_tax_monthly"
+                      name="extra_tax_monthly"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="1"
+                      defaultValue={employee.extra_tax_monthly ?? 0}
+                      disabled={!canWrite}
+                    />
+                    <p className="text-xs text-muted-foreground">{t('extra_tax_monthly_help')}</p>
+                  </div>
                   {fSkattVerifiedLabel && (
                     <p className="text-xs text-muted-foreground">{fSkattVerifiedLabel}</p>
                   )}

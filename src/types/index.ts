@@ -4533,6 +4533,8 @@ export interface Employee {
   tax_table_number: number | null
   tax_column: number
   tax_municipality: string | null
+  /** Vibo: voluntary extra tax withheld every month (kr). */
+  extra_tax_monthly: number
   jamkning_percentage: number | null
   jamkning_valid_from: string | null
   jamkning_valid_to: string | null
