@@ -3,6 +3,7 @@ import { withRouteContext } from '@/lib/api/with-route-context'
 import { privateNoStore } from '@/lib/api/private-no-store'
 import { decryptPersonnummer } from '@/lib/salary/personnummer'
 import { buildForaReport, foraFileName, type ForaEmployeeInput } from '@/lib/salary/fora/build-fora-report'
+import { agiReportingPeriod } from '@/lib/salary/agi/reporting-period'
 
 /**
  * GET /api/salary/runs/{id}/fora?employee_ids=a,b
@@ -21,7 +22,7 @@ export const GET = withRouteContext<{ params: Promise<{ id: string }> }>(
 
     const { data: run } = await supabase
       .from('salary_runs')
-      .select('id, period_year, period_month, status')
+      .select('id, period_year, period_month, payment_date, status')
       .eq('id', id)
       .eq('company_id', companyId)
       .maybeSingle()
@@ -99,10 +100,13 @@ export const GET = withRouteContext<{ params: Promise<{ id: string }> }>(
       return privateNoStore(NextResponse.json({ error: 'Ett personnummer kunde inte läsas' }, { status: 422 }))
     }
 
+    // Fora reports the month the pay was PAID OUT (like the AGI), not the month
+    // it was earned: a September run paid on 23 October is reported for October.
+    const period = agiReportingPeriod(run)
     const report = buildForaReport({
       organizationNumber: company.org_number,
-      year: run.period_year,
-      month: run.period_month,
+      year: period.periodYear,
+      month: period.periodMonth,
       employees,
     })
     log.info('fora report generated', { runId: id, employees: employees.length })
@@ -112,7 +116,7 @@ export const GET = withRouteContext<{ params: Promise<{ id: string }> }>(
         status: 200,
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
-          'Content-Disposition': `attachment; filename="${foraFileName(company.org_number, run.period_year, run.period_month)}"`,
+          'Content-Disposition': `attachment; filename="${foraFileName(company.org_number, period.periodYear, period.periodMonth)}"`,
         },
       }),
     )

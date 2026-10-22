@@ -980,7 +980,11 @@ export default function SalaryRunPage({ params }: { params: Promise<{ id: string
 
       {/* Vibo: Fora report (kollektivavtalsförsäkringar), JSON for Fora's upload. */}
       {run.status !== 'draft' && canWrite && (
-        <ForaExportPanel salaryRunId={id} periodLabel={periodLabel} employees={employees} />
+        <ForaExportPanel
+          salaryRunId={id}
+          periodLabel={formatAgiPeriodDashed(agiReportingPeriod(run))}
+          employees={employees}
+        />
       )}
 
       {/* Payment file: available once the run is approved, but only when there
