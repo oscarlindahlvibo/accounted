@@ -19,6 +19,8 @@ import type { InvoiceDocumentType } from '@/types'
 interface Props {
   /** Copy from this invoice (the detail page's "Kopiera"). */
   copyFromId: string | null
+  /** Vibo: delkreditering, the quantities that stay on the re-issued copy. */
+  keepQuantities?: Record<string, number> | null
   /** A received självfaktura ("Självfaktura" in the list's split button). */
   selfBilled: boolean
   /** Preselected document type ("Ny offert", "Ny proformafaktura"). */
@@ -30,7 +32,7 @@ interface Props {
  * from another invoice. It replaced the list's "Ny faktura" dialog; the copy
  * source is loaded here before the editor mounts with it.
  */
-export default function NewInvoiceEditor({ copyFromId, selfBilled, documentType }: Props) {
+export default function NewInvoiceEditor({ copyFromId, selfBilled, documentType, keepQuantities }: Props) {
   const t = useTranslations('invoice_editor')
   const { company } = useCompany()
   const supabase = useMemo(() => createClient(), [])
@@ -85,7 +87,7 @@ export default function NewInvoiceEditor({ copyFromId, selfBilled, documentType 
       }
       setCopyLoad({
         sourceId: copyFromId,
-        initial: buildInvoiceCopyInitial(source as InvoiceCopySource),
+        initial: buildInvoiceCopyInitial(source as InvoiceCopySource, { keepQuantities: keepQuantities ?? undefined }),
         failed: false,
       })
     }
@@ -95,7 +97,7 @@ export default function NewInvoiceEditor({ copyFromId, selfBilled, documentType 
     return () => {
       cancelled = true
     }
-  }, [company?.id, copyFromId, supabase])
+  }, [company?.id, copyFromId, keepQuantities, supabase])
 
   if (copyFromId) {
     const copyInitial = copyLoad.sourceId === copyFromId ? copyLoad.initial : null

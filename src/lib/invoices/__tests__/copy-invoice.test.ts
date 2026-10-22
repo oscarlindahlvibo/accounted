@@ -106,3 +106,43 @@ describe('buildInvoiceCopyInitial', () => {
     expect(copy).not.toHaveProperty('status')
   })
 })
+
+
+describe('buildInvoiceCopyInitial with keepQuantities (delkreditering)', () => {
+  const source = {
+    ...makeInvoice({ status: 'credited', invoice_number: 'F1042', notes: 'Tack' }),
+    items: [
+      makeItem({ id: 'AAAA', sort_order: 0, quantity: 10, unit_price: 100, line_total: 1000, vat_amount: 250, labor_hours: 10, deduction_type: 'rot', work_type: 'BYGG', housing_designation: 'Hultsfred Misterhult 3:5' }),
+      makeItem({ id: 'BBBB', sort_order: 1, description: 'Material', quantity: 4, unit_price: 50, line_total: 200, vat_amount: 50 }),
+      makeItem({ id: 'CCCC', sort_order: 2, description: 'Resa', quantity: 1, unit_price: 300, line_total: 300, vat_amount: 75 }),
+    ],
+  }
+
+  it('re-invoices only what stays: adjusts, drops zero lines and keeps unmentioned lines whole', () => {
+    const r = buildInvoiceCopyInitial(source, { keepQuantities: { aaaa: 4, bbbb: 0 } })
+    expect(r.items.map((i) => [i.description, i.quantity])).toEqual([
+      ['Consulting', 4],
+      ['Resa', 1],
+    ])
+  })
+
+  it('keeps ROT property details and scales labour hours with the quantity', () => {
+    const r = buildInvoiceCopyInitial(source, { keepQuantities: { aaaa: 4 } })
+    expect(r.items[0].housing_designation).toBe('Hultsfred Misterhult 3:5')
+    expect(r.items[0].labor_hours).toBe(4)
+    expect(r.items[0].deduction_type).toBe('rot')
+  })
+
+  it('never exceeds the original quantity and notes what it replaces', () => {
+    const r = buildInvoiceCopyInitial(source, { keepQuantities: { aaaa: 99 } })
+    expect(r.items[0].quantity).toBe(10)
+    expect(r.notes).toBe('Ersätter faktura F1042 (krediterad). Tack')
+  })
+
+  it('without keepQuantities behaves exactly as before (property details reset)', () => {
+    const r = buildInvoiceCopyInitial(source)
+    expect(r.items).toHaveLength(3)
+    expect(r.items[0].housing_designation).toBeNull()
+    expect(r.notes).toBe('Tack')
+  })
+})

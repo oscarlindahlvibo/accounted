@@ -9,7 +9,7 @@ import {
 describe('parseNewEditorParams', () => {
   it('reads the document type', () => {
     for (const type of ['invoice', 'proforma', 'quote', 'delivery_note'] as const) {
-      expect(parseNewEditorParams({ type })).toEqual({ documentType: type, selfBilled: false, copyFromId: null })
+      expect(parseNewEditorParams({ type })).toEqual({ documentType: type, selfBilled: false, copyFromId: null, keepQuantities: null })
     }
   })
 
@@ -18,6 +18,7 @@ describe('parseNewEditorParams', () => {
       documentType: null,
       selfBilled: true,
       copyFromId: null,
+      keepQuantities: null,
     })
   })
 
@@ -32,6 +33,7 @@ describe('parseNewEditorParams', () => {
       documentType: null,
       selfBilled: false,
       copyFromId: 'inv-1',
+      keepQuantities: null,
     })
   })
 
@@ -75,5 +77,25 @@ describe('isFullBleedEditorPath', () => {
     expect(isFullBleedEditorPath('/invoices')).toBe(false)
     expect(isFullBleedEditorPath('/invoices/8a1c')).toBe(false)
     expect(isFullBleedEditorPath('/invoices/recurring/new')).toBe(false)
+  })
+})
+
+
+describe('keep quantities (delkreditering)', () => {
+  const A = '11111111-1111-4111-8111-111111111111'
+  const B = '22222222-2222-4222-8222-222222222222'
+
+  it('round-trips through the href and the parser', () => {
+    const href = newEditorHref({ copyFromId: 'inv-1', keepQuantities: { [A]: 1.5, [B]: 0 } })
+    expect(href).toBe(`/invoices/new?copy=inv-1&keep=${encodeURIComponent(`${A}:1.5,${B}:0`)}`)
+    const url = new URL(href, 'https://x.test')
+    expect(parseNewEditorParams(url.searchParams).keepQuantities).toEqual({ [A]: 1.5, [B]: 0 })
+  })
+
+  it('ignores keep without a copy source and rejects malformed lists', () => {
+    expect(parseNewEditorParams({ keep: `${A}:1` }).keepQuantities).toBeNull()
+    expect(parseNewEditorParams({ copy: 'inv-1', keep: `${A}:abc` }).keepQuantities).toBeNull()
+    expect(parseNewEditorParams({ copy: 'inv-1', keep: 'not-an-id:1' }).keepQuantities).toBeNull()
+    expect(parseNewEditorParams({ copy: 'inv-1', keep: `${A}:-1` }).keepQuantities).toBeNull()
   })
 })

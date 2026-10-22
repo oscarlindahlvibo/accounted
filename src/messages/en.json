@@ -5402,6 +5402,15 @@
     "delivery_status_unmatched_recipient_note": "This report does not point at any recipient above. For a bounce, the usual cause is forwarding or a filter on the recipient's side that rejected the message after the server had accepted it."
   },
   "invoice_credit": {
+    "reissue_title": "Re-invoice part",
+    "reissue_description": "Partial credit: the whole invoice is credited and what should stand is re-invoiced in the next step.",
+    "reissue_toggle": "Re-invoice part of it after crediting",
+    "reissue_help": "Enter how much of each line should stand. After crediting, a new invoice draft opens with only those lines and quantities.",
+    "reissue_th_original": "Original quantity",
+    "reissue_th_keep": "Keep quantity",
+    "reissue_nothing_kept": "Nothing is left to re-invoice, so the whole invoice is credited without a new invoice.",
+    "reissue_toast_title": "Opening the invoice draft for what should stand",
+    "reissue_toast_description": "The credit note is created. Send it and the new invoice once you have checked the draft.",
     "back": "Back",
     "title": "Create credit note",
     "subtitle": "Credits invoice {number}",

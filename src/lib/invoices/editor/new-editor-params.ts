@@ -16,10 +16,34 @@ export const NEW_INVOICE_PATH = '/invoices/new'
 
 export type NewEditorType = InvoiceDocumentType | 'self_billed'
 
+/** Quantities to keep when a copy re-issues part of a credited invoice: invoice item id -> quantity. */
+export type KeepQuantities = Record<string, number>
+
 export interface NewEditorParams {
   documentType: InvoiceDocumentType | null
   selfBilled: boolean
   copyFromId: string | null
+  /** Vibo: delkreditering. Only meaningful together with copyFromId. */
+  keepQuantities: KeepQuantities | null
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** "itemId:qty,itemId:qty" -> map; null when empty or anything is malformed. */
+export function parseKeepQuantities(raw: string | null | undefined): KeepQuantities | null {
+  if (!raw) return null
+  const out: KeepQuantities = {}
+  for (const part of raw.split(',')) {
+    const [id, qty] = part.split(':')
+    const n = Number(qty)
+    if (!id || !UUID_RE.test(id) || qty === undefined || qty === '' || !Number.isFinite(n) || n < 0 || n > 1e9) return null
+    out[id.toLowerCase()] = n
+  }
+  return Object.keys(out).length > 0 ? out : null
+}
+
+export function serializeKeepQuantities(keep: KeepQuantities): string {
+  return Object.entries(keep).map(([id, qty]) => `${id}:${qty}`).join(',')
 }
 
 type ParamSource =
@@ -50,12 +74,20 @@ export function parseNewEditorParams(source: ParamSource): NewEditorParams {
     else if (has(source, 'quote')) documentType = 'quote'
     else if (has(source, 'proforma')) documentType = 'proforma'
   }
-  return { documentType, selfBilled, copyFromId }
+  const keepQuantities = copyFromId ? parseKeepQuantities(read(source, 'keep')) : null
+  return { documentType, selfBilled, copyFromId, keepQuantities }
 }
 
-export function newEditorHref(options: { type?: NewEditorType; copyFromId?: string } = {}): string {
+export function newEditorHref(
+  options: { type?: NewEditorType; copyFromId?: string; keepQuantities?: KeepQuantities } = {},
+): string {
   const params = new URLSearchParams()
-  if (options.copyFromId) params.set('copy', options.copyFromId)
+  if (options.copyFromId) {
+    params.set('copy', options.copyFromId)
+    if (options.keepQuantities && Object.keys(options.keepQuantities).length > 0) {
+      params.set('keep', serializeKeepQuantities(options.keepQuantities))
+    }
+  }
   else if (options.type && options.type !== 'invoice') params.set('type', options.type)
   const qs = params.toString()
   return qs ? `${NEW_INVOICE_PATH}?${qs}` : NEW_INVOICE_PATH

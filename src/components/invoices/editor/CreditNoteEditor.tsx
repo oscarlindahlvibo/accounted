@@ -35,6 +35,8 @@ import { resolveEditorStatusLine } from '@/lib/invoices/editor/status-line'
 import { proposeCreditNoteSendLines } from '@/lib/invoices/editor/voucher-preview'
 import { persistAndSend } from '@/lib/invoices/editor/send-sequence'
 import { creditNoteNumber, creditNoteOriginalReference } from '@/lib/invoices/build-credit-note'
+import { newEditorHref } from '@/lib/invoices/editor/new-editor-params'
+import { Checkbox } from '@/components/ui/checkbox'
 import { creditNoteNeedsJournalEntry } from '@/lib/bookkeeping/booking-mode'
 import { isEntityType } from '@/lib/company/entity-type'
 import { EMAIL_PATTERN, parseInvoiceRecipientText } from '@/lib/invoices/email-recipients'
@@ -227,8 +229,9 @@ export function CreditNoteEditor({ invoiceId }: { invoiceId: string }) {
           ? t('created_toast_description', { number: creditNote.invoice_number })
           : undefined,
       })
+      if (reissueActive) toast({ title: t('reissue_toast_title'), description: t('reissue_toast_description') })
       setConfirmIntent(null)
-      router.replace(`/invoices/${creditNote.id}`)
+      router.replace(afterCreditHref(creditNote.id, '/invoices/__ID__'))
     } catch (error) {
       toast({ title: t('create_failed_title'), description: getErrorMessage(error, { locale }), variant: 'destructive' })
       setIsSubmitting(false)
@@ -291,11 +294,13 @@ export function CreditNoteEditor({ invoiceId }: { invoiceId: string }) {
             : undefined,
         ...(result.partial ? { variant: 'destructive' as const } : {}),
       })
+      if (reissueActive) toast({ title: t('reissue_toast_title'), description: t('reissue_toast_description') })
       setConfirmIntent(null)
       router.replace(
-        marked && !result.partial
-          ? `/invoices/${result.invoiceId}?download=1`
-          : `/invoices/${result.invoiceId}`,
+        afterCreditHref(
+          result.invoiceId,
+          marked && !result.partial ? '/invoices/__ID__?download=1' : '/invoices/__ID__',
+        ),
       )
     } catch (error) {
       // persistAndSend reports every failed request in its result; anything
@@ -303,6 +308,31 @@ export function CreditNoteEditor({ invoiceId }: { invoiceId: string }) {
       toast({ title: t('create_failed_title'), description: getErrorMessage(error, { locale }), variant: 'destructive' })
       setIsSubmitting(false)
     }
+  }
+
+  // Vibo: delkreditering. The whole invoice is credited (the booked, tested
+  // path); when this is on, the editor then opens a new invoice draft holding
+  // only what should stand, at the quantities chosen here.
+  const invoiceItems = useMemo(() => invoice?.items ?? [], [invoice])
+  const [reissue, setReissue] = useState(false)
+  const [keepInputs, setKeepInputs] = useState<Record<string, string>>({})
+  const keepQuantities = useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const item of invoiceItems) {
+      if (item.line_type === 'text') continue
+      const raw = keepInputs[item.id]
+      const parsed = raw === undefined || raw === '' ? Math.abs(item.quantity) : Number(raw.replace(',', '.'))
+      const n = Number.isFinite(parsed) ? parsed : Math.abs(item.quantity)
+      map[item.id.toLowerCase()] = Math.min(Math.max(n, 0), Math.abs(item.quantity))
+    }
+    return map
+  }, [invoiceItems, keepInputs])
+  const keepsSomething = Object.values(keepQuantities).some((q) => q > 0)
+  const reissueActive = reissue && keepsSomething
+  function afterCreditHref(creditNoteId: string, fallback: string): string {
+    return reissueActive && invoice
+      ? newEditorHref({ copyFromId: invoice.id, keepQuantities })
+      : fallback.replace('__ID__', creditNoteId)
   }
 
   if (!invoice) return <InvoiceEditorShellSkeleton />
@@ -587,6 +617,57 @@ export function CreditNoteEditor({ invoiceId }: { invoiceId: string }) {
                   <dd className="text-right">{formatCurrency(-Math.abs(invoice.total), currency)}</dd>
                 </div>
               </dl>
+            </EditorSection>
+
+            <EditorSection label={t('reissue_title')} aside={t('reissue_description')}>
+              <label className="flex items-center gap-3 text-[13px]">
+                <Checkbox
+                  checked={reissue}
+                  onCheckedChange={(v) => setReissue(v === true)}
+                  aria-label={t('reissue_toggle')}
+                />
+                <span>{t('reissue_toggle')}</span>
+              </label>
+              {reissue && (
+                <div className="mt-4 space-y-2">
+                  <p className="text-[12.5px] text-muted-foreground">{t('reissue_help')}</p>
+                  <table className="w-full border-collapse text-[13px]">
+                    <thead>
+                      <tr className="border-b border-border text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                        <th className="px-2 pb-2 text-left font-normal">{t('th_description')}</th>
+                        <th className="px-2 pb-2 text-right font-normal">{t('reissue_th_original')}</th>
+                        <th className="px-2 pb-2 text-right font-normal">{t('reissue_th_keep')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {items.filter((item) => item.line_type !== 'text').map((item) => (
+                        <tr key={item.id} className="border-b border-border align-middle">
+                          <td className="px-2 py-2">{item.description}</td>
+                          <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">
+                            {Math.abs(item.quantity)} {item.unit}
+                          </td>
+                          <td className="px-2 py-2 text-right">
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min={0}
+                              max={Math.abs(item.quantity)}
+                              step="any"
+                              value={keepInputs[item.id] ?? String(Math.abs(item.quantity))}
+                              onChange={(e) => setKeepInputs((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                              className="w-24 rounded-md border border-input bg-background px-2 py-1 text-right tabular-nums"
+                              aria-label={t('reissue_th_keep')}
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {!keepsSomething && (
+                    <p className="text-[12.5px] text-muted-foreground">{t('reissue_nothing_kept')}</p>
+                  )}
+                </div>
+              )}
             </EditorSection>
 
             <EditorSection label={t('reason_card_title')} aside={t('reason_card_description')}>

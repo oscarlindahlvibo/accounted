@@ -12,11 +12,12 @@ export default async function NewInvoicePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const { documentType, selfBilled, copyFromId } = parseNewEditorParams(await searchParams)
+  const { documentType, selfBilled, copyFromId, keepQuantities } = parseNewEditorParams(await searchParams)
   return (
     <NewInvoiceEditor
-      key={`${copyFromId ?? ''}:${documentType ?? ''}:${selfBilled ? 'self' : ''}`}
+      key={`${copyFromId ?? ''}:${documentType ?? ''}:${selfBilled ? 'self' : ''}:${keepQuantities ? 'keep' : ''}`}
       copyFromId={copyFromId}
+      keepQuantities={keepQuantities}
       selfBilled={selfBilled}
       documentType={documentType}
     />

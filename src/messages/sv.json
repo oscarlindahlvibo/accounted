@@ -5402,6 +5402,15 @@
     "delivery_status_unmatched_recipient_note": "Beskedet pekar inte på någon av mottagarna ovan. Vid en studs är den vanliga orsaken vidarebefordran eller ett filter hos mottagaren, som avvisade mailet efter att servern tagit emot det."
   },
   "invoice_credit": {
+    "reissue_title": "Fakturera om en del",
+    "reissue_description": "Delkreditering: hela fakturan krediteras, och det som ska stå kvar fakturerar du om i nästa steg.",
+    "reissue_toggle": "Fakturera om en del efter krediteringen",
+    "reissue_help": "Ange hur mycket av varje rad som ska stå kvar. Efter krediteringen öppnas ett nytt fakturautkast med bara de raderna och de antalen.",
+    "reissue_th_original": "Ursprungligt antal",
+    "reissue_th_keep": "Behåll antal",
+    "reissue_nothing_kept": "Inget är kvar att fakturera om, så hela fakturan krediteras utan ny faktura.",
+    "reissue_toast_title": "Fakturautkast för det som ska stå kvar öppnas",
+    "reissue_toast_description": "Kreditfakturan är skapad. Skicka den och den nya fakturan när du har kontrollerat utkastet.",
     "back": "Tillbaka",
     "title": "Skapa kreditfaktura",
     "subtitle": "Krediterar faktura {number}",

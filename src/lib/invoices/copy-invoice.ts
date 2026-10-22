@@ -30,9 +30,9 @@ export interface InvoiceCopyItem {
   deduction_type: DeductionType | null
   labor_hours: number | null
   work_type: string | null
-  housing_designation: null
-  apartment_number: null
-  brf_org_number: null
+  housing_designation: string | null
+  apartment_number: string | null
+  brf_org_number: string | null
   accrual_period_start: null
   accrual_period_end: null
   accrual_balance_account: null
@@ -71,23 +71,46 @@ export function canCopyInvoice(
  * lifecycle, payment, bookkeeping, date, accrual, and recipient-specific
  * ROT/RUT fields are deliberately absent or cleared.
  */
-export function buildInvoiceCopyInitial(source: InvoiceCopySource): InvoiceCopyInitial {
+export function buildInvoiceCopyInitial(
+  source: InvoiceCopySource,
+  options: { keepQuantities?: Record<string, number> } = {},
+): InvoiceCopyInitial {
+  // Vibo: delkreditering. The original was credited in full; this copy is the
+  // re-invoice of what should stand: each product line at the chosen quantity
+  // (a line missing from the map keeps its full quantity), lines at 0 are
+  // dropped, ROT/RUT property details are kept and labour hours follow the
+  // quantity. Text lines stay while anything else does.
+  const keep = options.keepQuantities
+  const rawItems = [...source.items].sort((a, b) => a.sort_order - b.sort_order)
+  const chosen = keep
+    ? rawItems
+        .map((item) => {
+          if ((item.line_type ?? 'product') === 'text') return { item, quantity: item.quantity }
+          const wanted = keep[String(item.id).toLowerCase()]
+          const quantity = wanted === undefined ? item.quantity : Math.min(Math.max(wanted, 0), item.quantity)
+          return { item, quantity }
+        })
+        .filter(({ item, quantity }) => (item.line_type ?? 'product') === 'text' || quantity > 0)
+    : rawItems.map((item) => ({ item, quantity: item.quantity }))
+  const hasProductLine = chosen.some(({ item }) => (item.line_type ?? 'product') !== 'text')
+  const finalItems = keep && !hasProductLine ? [] : chosen
   return {
     source_invoice_number: source.invoice_number ?? '',
     customer_id: source.customer_id,
     currency: source.currency,
     document_type: 'invoice',
     our_reference: source.our_reference ?? '',
-    notes: source.notes ?? '',
+    notes: keep
+      ? [`Ersätter faktura ${source.invoice_number ?? ''} (krediterad).`, source.notes ?? ''].filter(Boolean).join(' ')
+      : (source.notes ?? ''),
     ore_rounding: source.ore_rounding,
     default_dimensions: source.default_dimensions ?? {},
     payment_cash_account_id: source.payment_cash_account_id ?? null,
-    items: [...source.items]
-      .sort((a, b) => a.sort_order - b.sort_order)
-      .map((item) => ({
+    items: finalItems
+      .map(({ item, quantity }) => ({
         line_type: item.line_type ?? 'product',
         description: item.description,
-        quantity: item.quantity,
+        quantity,
         unit: item.unit,
         unit_price: item.unit_price,
         // Agreed price reduction is reusable commercial content, like the price.
@@ -98,11 +121,14 @@ export function buildInvoiceCopyInitial(source: InvoiceCopySource): InvoiceCopyI
         article_id: null,
         revenue_account: item.revenue_account ?? null,
         deduction_type: item.deduction_type ?? null,
-        labor_hours: item.labor_hours ?? null,
+        labor_hours:
+          keep && item.labor_hours != null && item.quantity > 0
+            ? Math.round(item.labor_hours * (quantity / item.quantity) * 100) / 100
+            : item.labor_hours ?? null,
         work_type: item.work_type ?? null,
-        housing_designation: null,
-        apartment_number: null,
-        brf_org_number: null,
+        housing_designation: keep ? item.housing_designation ?? null : null,
+        apartment_number: keep ? item.apartment_number ?? null : null,
+        brf_org_number: keep ? item.brf_org_number ?? null : null,
         // Accrual dates belong to the original accounting period.
         accrual_period_start: null,
         accrual_period_end: null,
