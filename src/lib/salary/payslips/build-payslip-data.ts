@@ -20,7 +20,7 @@ import type { PayslipData, PayslipLineItem } from '@/lib/salary/pdf/payslip-temp
 import { hasCustomDeviationWindow, runDeviationWindow } from '@/lib/salary/deviation-period'
 import { decryptPersonnummer, maskPersonnummer } from '@/lib/salary/personnummer'
 import { VAXA_STOD_REFUND_STEP_LABEL } from '@/lib/salary/vaxa-stod'
-import { isAutoExtraTaxReason } from '@/lib/salary/extra-tax'
+import { isAutoExtraTaxReason, autoExtraTaxAmount } from '@/lib/salary/extra-tax'
 
 const EMPLOYMENT_LABELS: Record<string, string> = {
   employee: 'Anställd',
@@ -190,6 +190,17 @@ export function buildPayslipData(params: {
       unitPrice: li.unit_price as number | undefined,
       amount: li.amount as number,
     }))
+
+  // Vibo: the employee's monthly extra tax as its own informational row (it is
+  // already inside "Preliminär skatt"; totals are computed separately).
+  const extraTaxRow = autoExtraTaxAmount({
+    tax_withheld: sre.tax_withheld as number,
+    tax_withheld_override: sre.tax_withheld_override as number | null,
+    override_reason: sre.override_reason as string | null,
+  })
+  if (extraTaxRow > 0) {
+    lineItems.push({ description: 'Extra skatt (ingår i skatteavdraget)', amount: -extraTaxRow })
+  }
 
   const taxReference = payslipTaxReference(sre, emp)
 

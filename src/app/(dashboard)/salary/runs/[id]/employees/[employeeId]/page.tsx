@@ -19,6 +19,7 @@ import { hasCustomDeviationWindow } from '@/lib/salary/deviation-period'
 import { payslipCalendarWindow } from '@/lib/salary/payslip-calendar'
 import type { SalaryRun, SalaryRunEmployee, SalaryLineItem, SalaryLineItemType, EmployeeMasked } from '@/types'
 import { getErrorMessage as getUserErrorMessage } from '@/lib/errors/get-error-message'
+import { autoExtraTaxAmount } from '@/lib/salary/extra-tax'
 
 /** Translation keys in the `salary_run_employee` namespace. */
 const LINE_ITEM_TYPE_KEYS: Record<SalaryLineItemType, string> = {
@@ -260,6 +261,8 @@ export default function SalaryRunEmployeeDetailPage({
   const statusLabel = tSalary(`status_${run.status}`)
 
   const taxValue = runEmployee.tax_withheld_override ?? runEmployee.tax_withheld
+  // Vibo: the employee's monthly extra tax, shown as its own row under the pay rows.
+  const extraTaxRow = autoExtraTaxAmount(runEmployee)
   const taxOverridden = runEmployee.tax_withheld_override !== null
   const avgifterOverridden = runEmployee.avgifter_amount_override !== null
   const kpis: Array<{ label: string; value: number; accent?: boolean; overridden?: boolean }> = [
@@ -440,7 +443,7 @@ export default function SalaryRunEmployeeDetailPage({
             onAdded={load}
           />
         )}
-        {lineItems.length === 0 ? (
+        {lineItems.length === 0 && extraTaxRow === 0 ? (
           <p className="text-sm text-muted-foreground">{t('no_line_items')}</p>
         ) : (
           <div className="overflow-x-auto">
@@ -488,6 +491,17 @@ export default function SalaryRunEmployeeDetailPage({
                     )}
                   </tr>
                 ))}
+                {extraTaxRow > 0 && (
+                  <tr>
+                    <td className={cn(TD_CLASS, 'pl-0 text-muted-foreground')}>{t('tax')}</td>
+                    <td className={TD_CLASS}>{t('extra_tax_row')}</td>
+                    <td className={cn(TD_CLASS, 'text-right tabular-nums')}>-</td>
+                    <td className={cn(TD_CLASS, 'text-right tabular-nums', !canEditLines && 'pr-0')}>
+                      {formatCurrency(-extraTaxRow)}
+                    </td>
+                    {canEditLines && <td className={cn(TD_CLASS, 'pr-0')} />}
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

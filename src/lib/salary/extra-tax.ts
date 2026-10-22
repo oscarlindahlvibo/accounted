@@ -16,6 +16,20 @@ export function isAutoExtraTaxReason(reason: string | null | undefined): boolean
   return !!reason && reason.startsWith(EXTRA_TAX_REASON_PREFIX)
 }
 
+/**
+ * The extra tax carried by an automatic override on a run row (kr, positive),
+ * or 0 when the row has none. Display only: the booked tax is the override.
+ */
+export function autoExtraTaxAmount(sre: {
+  tax_withheld?: number | null
+  tax_withheld_override?: number | null
+  override_reason?: string | null
+}): number {
+  if (sre.tax_withheld_override == null || !isAutoExtraTaxReason(sre.override_reason)) return 0
+  const diff = roundOre(Number(sre.tax_withheld_override) - Number(sre.tax_withheld ?? 0))
+  return diff > 0 ? diff : 0
+}
+
 export interface ExtraTaxInput {
   /** The engine's table (or jämkning) tax for this run. */
   engineTax: number

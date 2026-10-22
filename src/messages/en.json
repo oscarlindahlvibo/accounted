@@ -9263,6 +9263,7 @@
     "net": "Net",
     "avgifter": "Contributions",
     "adjusted_badge": "Adjusted",
+    "extra_tax_row": "Extra tax per month (included in the tax)",
     "time_absence_title": "Time and absence",
     "calendar_hint_hourly": "Select days and enter worked hours or absence. Base pay is calculated as hourly rate × total worked hours. Karensavdrag, sick pay (sjuklön) and AGI reporting are derived automatically.",
     "calendar_hint_monthly": "Mark sickness, VAB, parental leave and other absence per day. Karensavdrag, sick pay (sjuklön) and AGI reporting are calculated automatically.",
