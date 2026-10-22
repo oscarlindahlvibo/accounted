@@ -1,4 +1,5 @@
 import type { SalaryRun } from '@/types'
+import { runDisplayLabel } from '@/lib/salary/run-display-period'
 
 /** Latest-attempt payslip delivery counts, from GET /api/salary/runs/[id]. */
 export interface PayslipDeliveriesSummary {
@@ -24,6 +25,7 @@ export type RunDetail = SalaryRun & {
   payslip_deliveries_summary?: PayslipDeliveriesSummary
 }
 
-export function periodLabelOf(run: Pick<SalaryRun, 'period_year' | 'period_month'>): string {
-  return `${run.period_year}-${String(run.period_month).padStart(2, '0')}`
+/** The run's name: the payout month for a run paid in arrears (see lib/salary/run-display-period.ts). */
+export function periodLabelOf(run: Pick<SalaryRun, 'period_year' | 'period_month'> & { payment_date?: string | null }): string {
+  return runDisplayLabel(run)
 }

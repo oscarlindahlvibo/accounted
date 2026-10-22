@@ -8682,6 +8682,7 @@
     "run_payout_note": "utbetalning {date}"
   },
   "salary_run": {
+    "covers_period": "avser {period}",
     "fora_title": "Fora-rapport",
     "fora_description": "Ladda ner månadens löneunderlag för kollektivavtalsförsäkringar som JSON-fil att ladda upp hos Fora. Välj vilka anställda som ska vara med.",
     "fora_download": "Ladda ner Fora-fil",

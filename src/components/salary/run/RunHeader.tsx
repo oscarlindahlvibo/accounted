@@ -42,6 +42,7 @@ import { hasCustomDeviationWindow, runDeviationWindow } from '@/lib/salary/devia
 import { useCapability } from '@/contexts/CompanyContext'
 import { CAPABILITY } from '@/lib/entitlements/keys'
 import { periodLabelOf, type RunDetail } from './types'
+import { runCoversLabel } from '@/lib/salary/run-display-period'
 
 // Same chip vocabulary as the Löner list (chips mark exceptions): in-flight
 // states wear the quiet beige chip, corrected the outline exception, and
@@ -252,6 +253,9 @@ export function RunHeader({
             <h1 className="page-header-title font-display text-2xl leading-8 tracking-tight">
               {t('title', { period: periodLabel })}
             </h1>
+            {runCoversLabel(run) && (
+              <span className="text-sm text-muted-foreground">{t('covers_period', { period: runCoversLabel(run) ?? '' })}</span>
+            )}
             {statusVariant === 'muted' ? (
               <span className="text-sm text-muted-foreground">{tSalary(statusKey)}</span>
             ) : (

@@ -17,6 +17,7 @@ import { getErrorMessage } from '@/lib/errors/get-error-message'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
 import { nextRunPeriod, type RunPeriod } from '@/lib/salary/next-run-period'
 import type { EmployeeMasked, SalaryRun } from '@/types'
+import { runDisplayLabel, formatYearMonth, nextMonthOf } from '@/lib/salary/run-display-period'
 
 const STATUS_LABEL_KEYS: Record<string, string> = {
   draft: 'status_draft',
@@ -56,6 +57,7 @@ export default function SalaryPage() {
   // the run list has loaded; null means "let the server decide" and the
   // button keeps its plain label rather than naming a month it cannot know.
   const [nextPeriod, setNextPeriod] = useState<RunPeriod | null>(null)
+  const [inArrears, setInArrears] = useState(false)
   const { canWrite } = useCanWrite()
   const { toast } = useToast()
   const router = useRouter()
@@ -69,15 +71,16 @@ export default function SalaryPage() {
       fetch('/api/settings').catch(() => null),
     ])
     // Vibo: lön i efterskott decides which month the button names.
-    let inArrears = false
+    let arrearsSetting = false
     if (settingsRes?.ok) {
       const body = await settingsRes.json().catch(() => null)
-      inArrears = body?.data?.salary_in_arrears === true
+      arrearsSetting = body?.data?.salary_in_arrears === true
     }
+    setInArrears(arrearsSetting)
     if (runsRes?.ok) {
       const { data } = await runsRes.json()
       setRuns(data || [])
-      setNextPeriod(nextRunPeriod(data || [], new Date(), { inArrears }))
+      setNextPeriod(nextRunPeriod(data || [], new Date(), { inArrears: arrearsSetting }))
     } else {
       setNextPeriod(null)
     }
@@ -125,9 +128,12 @@ export default function SalaryPage() {
     }
   }
 
-  const periodOf = (r: RunPeriod) => `${r.period_year}-${String(r.period_month).padStart(2, '0')}`
+  // Runs are named by the payout month; the next run is named by the month after its period under lön i efterskott.
+  const periodOf = (r: RunPeriod & { payment_date?: string | null }) => runDisplayLabel(r)
+  const nextLabel = (r: RunPeriod) =>
+    formatYearMonth(inArrears ? nextMonthOf({ year: r.period_year, month: r.period_month }) : { year: r.period_year, month: r.period_month })
   // Same YYYY-MM the new run gets in the table below and in its own title.
-  const startRunLabel = nextPeriod ? t('start_run_for_period', { period: periodOf(nextPeriod) }) : t('start_run')
+  const startRunLabel = nextPeriod ? t('start_run_for_period', { period: nextLabel(nextPeriod) }) : t('start_run')
 
   const header = (
     <div className="page-header flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

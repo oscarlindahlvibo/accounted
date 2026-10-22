@@ -8682,6 +8682,7 @@
     "run_payout_note": "payout {date}"
   },
   "salary_run": {
+    "covers_period": "covers {period}",
     "fora_title": "Fora report",
     "fora_description": "Download the month's salary basis for collective-agreement insurances as a JSON file to upload to Fora. Choose which employees to include.",
     "fora_download": "Download Fora file",
