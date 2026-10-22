@@ -2304,6 +2304,8 @@
     "payments_heading": "Utbetalning",
     "pay_day_label": "Utbetalningsdag",
     "pay_day_help": "Dag i månaden då lönen betalas ut (1–28). Används som standard vid nya lönekörningar och för påminnelser.",
+    "in_arrears_label": "Lön i efterskott",
+    "in_arrears_help": "Lönen betalas ut månaden efter den månad den avser. Nya lönekörningar får då föregående månad som period och utbetalningsdag i nästa månad. Arbetsgivardeklarationen följer utbetalningsmånaden.",
     "format_label": "Betalfilsformat",
     "format_pain001": "ISO 20022 pain.001 (XML)",
     "format_bg_lb": "Bankgirot LB-fil",

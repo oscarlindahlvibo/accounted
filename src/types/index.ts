@@ -651,6 +651,8 @@ export interface CompanySettings {
   // reads absence and worked days from. 'previous_month' is the common
   // Swedish setup (innevarande månads lön, föregående månads avvikelser).
   salary_deviation_period: 'same_month' | 'previous_month'
+  /** Vibo: lön i efterskott. */
+  salary_in_arrears: boolean
   // Semesterår basis (migration 20260713122000): 'calendar' (Jan to Dec, the
   // default) or 'statutory_apr_mar' (Semesterlagen 3 §). Cannot change while
   // open vacation-ledger rows exist.

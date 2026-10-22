@@ -2304,6 +2304,8 @@
     "payments_heading": "Payment",
     "pay_day_label": "Pay day",
     "pay_day_help": "Day of the month salaries are paid (1–28). Used as the default for new payroll runs and for reminders.",
+    "in_arrears_label": "Salary paid in arrears",
+    "in_arrears_help": "Salary is paid the month after the month it covers. New runs then default to last month as the period and a pay date next month. The employer declaration follows the payout month.",
     "format_label": "Payment file format",
     "format_pain001": "ISO 20022 pain.001 (XML)",
     "format_bg_lb": "Bankgirot LB file",

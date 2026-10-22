@@ -73,7 +73,7 @@ export const POST = withRouteContext(
     // Settings drive the defaults; tolerate a missing row (fresh company).
     const { data: settings } = await supabase
       .from('company_settings')
-      .select('salary_pay_day, default_voucher_series_per_source_type')
+      .select('salary_pay_day, salary_in_arrears, default_voucher_series_per_source_type')
       .eq('company_id', companyId)
       .maybeSingle()
 
@@ -92,16 +92,19 @@ export const POST = withRouteContext(
 
       // One rule, shared with the Löner page's button, which names the month
       // a click creates (lib/salary/next-run-period.ts).
-      const next = nextRunPeriod(latest ? [latest] : [], new Date())
+      const next = nextRunPeriod(latest ? [latest] : [], new Date(), { inArrears: settings?.salary_in_arrears === true })
       periodYear = next.period_year
       periodMonth = next.period_month
     }
 
     // salary_pay_day is 1–28 by CHECK, so the date exists in every month.
     const payDay = settings?.salary_pay_day ?? 25
+    // Lön i efterskott: paid in the month after the period earned.
+    const payYear = settings?.salary_in_arrears === true && periodMonth === 12 ? periodYear + 1 : periodYear
+    const payMonth = settings?.salary_in_arrears === true ? (periodMonth === 12 ? 1 : periodMonth + 1) : periodMonth
     const paymentDate =
       body.payment_date ??
-      `${periodYear}-${String(periodMonth).padStart(2, '0')}-${String(payDay).padStart(2, '0')}`
+      `${payYear}-${String(payMonth).padStart(2, '0')}-${String(payDay).padStart(2, '0')}`
 
     const voucherSeries =
       body.voucher_series ?? resolveDefaultSeriesForSource(settings ?? null, 'salary_payment')

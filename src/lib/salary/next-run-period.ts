@@ -33,7 +33,11 @@ export interface RunPeriodSource {
  * around a month boundary. The Löner page therefore sends the period it shows,
  * so a click always creates the month the button named.
  */
-export function nextRunPeriod(runs: readonly RunPeriodSource[], now: Date): RunPeriod {
+export function nextRunPeriod(
+  runs: readonly RunPeriodSource[],
+  now: Date,
+  options: { inArrears?: boolean } = {},
+): RunPeriod {
   let latest: RunPeriod | null = null
   for (const run of runs) {
     if (run.status === 'corrected') continue
@@ -49,6 +53,12 @@ export function nextRunPeriod(runs: readonly RunPeriodSource[], now: Date): RunP
     }
   }
   if (!latest) {
+    // Lön i efterskott: with no run yet, the month earned is the one before `now`.
+    if (options.inArrears) {
+      return now.getMonth() === 0
+        ? { period_year: now.getFullYear() - 1, period_month: 12 }
+        : { period_year: now.getFullYear(), period_month: now.getMonth() }
+    }
     return { period_year: now.getFullYear(), period_month: now.getMonth() + 1 }
   }
   return latest.period_month === 12

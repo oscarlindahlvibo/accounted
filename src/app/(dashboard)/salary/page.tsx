@@ -63,14 +63,21 @@ export default function SalaryPage() {
   const tStart = useTranslations('start_cards')
 
   const load = useCallback(async () => {
-    const [runsRes, empRes] = await Promise.all([
+    const [runsRes, empRes, settingsRes] = await Promise.all([
       fetch('/api/salary/runs').catch(() => null),
       fetch('/api/salary/employees').catch(() => null),
+      fetch('/api/settings').catch(() => null),
     ])
+    // Vibo: lön i efterskott decides which month the button names.
+    let inArrears = false
+    if (settingsRes?.ok) {
+      const body = await settingsRes.json().catch(() => null)
+      inArrears = body?.data?.salary_in_arrears === true
+    }
     if (runsRes?.ok) {
       const { data } = await runsRes.json()
       setRuns(data || [])
-      setNextPeriod(nextRunPeriod(data || [], new Date()))
+      setNextPeriod(nextRunPeriod(data || [], new Date(), { inArrears }))
     } else {
       setNextPeriod(null)
     }

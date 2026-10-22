@@ -190,6 +190,7 @@ function toUpdatePayload(c: CompanySettingsChanges) {
     salary_payslip_show_breakdown: c.salary_payslip_show_breakdown,
     salary_calculation_policy: c.salary_calculation_policy,
     salary_deviation_period: c.salary_deviation_period,
+    salary_in_arrears: c.salary_in_arrears,
     salary_vacation_year_basis: c.salary_vacation_year_basis,
   }
 }

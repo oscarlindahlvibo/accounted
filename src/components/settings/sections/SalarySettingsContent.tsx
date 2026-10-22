@@ -65,6 +65,7 @@ export function SalarySettingsContent() {
   // Controlled: the Radix Switch is not a form element, so its value rides
   // along in handleSave instead of FormData.
   const [netRounding, setNetRounding] = useState<boolean | null>(null)
+  const [inArrears, setInArrears] = useState<boolean | null>(null)
   // Payslip sections on the employee's copy (crm#202). Controlled Switches,
   // same null = not touched rule.
   const [showEmployerCost, setShowEmployerCost] = useState<boolean | null>(null)
@@ -80,6 +81,7 @@ export function SalarySettingsContent() {
 
   const effectiveFormat = format ?? settings.preferred_payment_format ?? 'pain001'
   const effectiveNetRounding = netRounding ?? settings.salary_net_rounding ?? false
+  const effectiveInArrears = inArrears ?? settings.salary_in_arrears ?? false
   const effectiveShowEmployerCost = showEmployerCost ?? settings.salary_payslip_show_employer_cost ?? true
   const effectiveShowBreakdown = showBreakdown ?? settings.salary_payslip_show_breakdown ?? true
   const effectivePays = paysSalaries ?? settings.pays_salaries ?? false
@@ -112,6 +114,7 @@ export function SalarySettingsContent() {
       salary_payslip_show_employer_cost: effectiveShowEmployerCost,
       salary_payslip_show_breakdown: effectiveShowBreakdown,
       salary_deviation_period: deviationPeriod,
+      salary_in_arrears: effectiveInArrears,
       pays_salaries: effectivePays,
       employer_registered: effectiveRegistered,
       employer_seasonal: effectiveRegistered && effectiveSeasonal,
@@ -210,6 +213,14 @@ export function SalarySettingsContent() {
               max={28}
               defaultValue={settings.salary_pay_day ?? 25}
               className="max-w-24 flex-none tabular-nums"
+            />
+          </SettingsRow>
+          <SettingsRow label={t('in_arrears_label')} help={t('in_arrears_help')}>
+            <Switch
+              id="salary_in_arrears"
+              aria-label={t('in_arrears_label')}
+              checked={effectiveInArrears}
+              onCheckedChange={(next) => setInArrears(next)}
             />
           </SettingsRow>
           <SettingsRow

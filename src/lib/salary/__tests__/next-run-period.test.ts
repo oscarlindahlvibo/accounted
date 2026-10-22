@@ -85,3 +85,24 @@ describe('nextRunPeriod', () => {
     expect(nextRunPeriod([], new Date(2027, 0, 1, 0, 30))).toEqual({ period_year: 2027, period_month: 1 })
   })
 })
+
+
+describe('nextRunPeriod, lön i efterskott', () => {
+  it('names last month when there is no run yet', () => {
+    expect(nextRunPeriod([], new Date(2026, 9, 22), { inArrears: true })).toEqual({ period_year: 2026, period_month: 9 })
+  })
+
+  it('rolls back over the year boundary', () => {
+    expect(nextRunPeriod([], new Date(2027, 0, 5), { inArrears: true })).toEqual({ period_year: 2026, period_month: 12 })
+  })
+
+  it('still continues from the latest live run', () => {
+    expect(
+      nextRunPeriod([{ period_year: 2026, period_month: 9, status: 'booked' }], new Date(2026, 10, 3), { inArrears: true }),
+    ).toEqual({ period_year: 2026, period_month: 10 })
+  })
+
+  it('is unchanged without the option', () => {
+    expect(nextRunPeriod([], new Date(2026, 9, 22))).toEqual({ period_year: 2026, period_month: 10 })
+  })
+})
