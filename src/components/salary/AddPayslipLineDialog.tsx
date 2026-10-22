@@ -18,6 +18,7 @@ import { useToast } from '@/components/ui/use-toast'
 import { formatCurrency } from '@/lib/utils'
 import { roundOre } from '@/lib/money'
 import { getErrorMessage } from '@/lib/errors/get-error-message'
+import { VACATION_CATEGORIES, type VacationCategory } from '@/lib/salary/vacation-category'
 import {
   MANUAL_PAYSLIP_LINE_SPECS,
   MANUAL_PAYSLIP_LINE_TYPES,
@@ -66,6 +67,7 @@ export function AddPayslipLineDialog({
   const [unitPrice, setUnitPrice] = useState('')
   const [amount, setAmount] = useState('')
   const [invalid, setInvalid] = useState(false)
+  const [vacationCategory, setVacationCategory] = useState<VacationCategory>('paid')
 
   const spec = MANUAL_PAYSLIP_LINE_SPECS[type]
   const quantityN = parseNumber(quantity)
@@ -81,6 +83,7 @@ export function AddPayslipLineDialog({
       quantity: quantityN,
       unit_price: unitPriceN,
       amount: parseNumber(amount),
+      vacation_category: type === 'vacation' ? vacationCategory : undefined,
     },
     taxFreeCaps,
   )
@@ -93,6 +96,7 @@ export function AddPayslipLineDialog({
     setQuantity('')
     setUnitPrice('')
     setAmount('')
+    setVacationCategory('paid')
     setInvalid(false)
     onOpenChange(false)
   }
@@ -177,7 +181,7 @@ export function AddPayslipLineDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className={type === 'vacation' ? 'grid grid-cols-1 gap-4 sm:grid-cols-2' : 'grid grid-cols-1 gap-4 sm:grid-cols-3'}>
             <div className="space-y-2">
               <Label htmlFor="payslip_line_quantity">
                 {t('add_line_quantity')}
@@ -195,6 +199,24 @@ export function AddPayslipLineDialog({
                 onChange={(e) => { setQuantity(e.target.value); setInvalid(false) }}
               />
             </div>
+            {type === 'vacation' && (
+              <div className="space-y-2">
+                <Label htmlFor="payslip_line_vacation_category">{t('vacation_category_label')}</Label>
+                <Select value={vacationCategory} onValueChange={(v) => setVacationCategory(v as VacationCategory)}>
+                  <SelectTrigger id="payslip_line_vacation_category">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {VACATION_CATEGORIES.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {t(`vacation_category_${c}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {type !== 'vacation' && (
             <div className="space-y-2">
               <Label htmlFor="payslip_line_unit_price">{t('add_line_unit_price')}</Label>
               <Input
@@ -206,6 +228,8 @@ export function AddPayslipLineDialog({
                 onChange={(e) => { setUnitPrice(e.target.value); setInvalid(false) }}
               />
             </div>
+            )}
+            {type !== 'vacation' && (
             <div className="space-y-2">
               <Label htmlFor="payslip_line_amount">{t('add_line_amount')}</Label>
               <Input
@@ -219,6 +243,7 @@ export function AddPayslipLineDialog({
                 aria-invalid={invalid || !!aboveCap || undefined}
               />
             </div>
+            )}
           </div>
           <p className={invalid || aboveCap ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} aria-live="polite">
             {aboveCap
@@ -229,9 +254,11 @@ export function AddPayslipLineDialog({
                 })
               : invalid
                 ? t('add_line_invalid')
-                : computed && preview
-                  ? `${t('add_line_computed')} = ${formatCurrency(preview.amount)}`
-                  : t(hintKey)}
+                : type === 'vacation'
+                  ? t('add_line_hint_vacation')
+                  : computed && preview
+                    ? `${t('add_line_computed')} = ${formatCurrency(preview.amount)}`
+                    : t(hintKey)}
           </p>
         </div>
 

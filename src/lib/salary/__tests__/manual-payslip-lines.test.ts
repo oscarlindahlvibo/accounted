@@ -17,13 +17,13 @@ const body = (r: ReturnType<typeof buildManualPayslipLine>): ManualLineBody => {
 }
 
 describe('manual payslip line catalogue', () => {
-  it('offers only types the line schema accepts, and never a derived or claim-linked one', () => {
+  it('offers only types the line schema accepts, and never a derived or claim-linked one (vacation is manual: days taken)', () => {
     for (const type of MANUAL_PAYSLIP_LINE_TYPES) {
       expect(SalaryLineItemTypeSchema.safeParse(type).success, type).toBe(true)
     }
     for (const derived of [
       'monthly_salary', 'hourly_salary', 'sick_karens', 'sick_day2_14', 'sick_day15_plus',
-      'vab', 'parental_leave', 'vacation', 'semesterersattning', 'oresavrundning',
+      'vab', 'parental_leave', 'semesterersattning', 'oresavrundning',
       'expense_reimbursement', 'benefit_car', 'net_deduction_benefit_payment',
     ]) {
       expect(isManualPayslipLineType(derived), derived).toBe(false)
@@ -196,5 +196,39 @@ describe('manualLineCapsFromRunParams', () => {
     for (const type of MANUAL_PAYSLIP_LINE_TYPES) {
       expect(isCalculatedLineType(type), type).toBe(false)
     }
+  })
+})
+
+
+describe('vacation (semesteruttag) line', () => {
+  it('records days only: quantity, amount 0 and no pay flags', () => {
+    const r = buildManualPayslipLine({ item_type: 'vacation', quantity: 5 })
+    expect(r).toEqual({
+      ok: true,
+      body: {
+        item_type: 'vacation',
+        description: 'Semester (uttag)',
+        amount: 0,
+        quantity: 5,
+        is_taxable: false,
+        is_avgift_basis: false,
+        is_vacation_basis: false,
+        is_gross_deduction: false,
+        is_net_deduction: false,
+      },
+    })
+  })
+
+  it('names the pool only when it is not paid', () => {
+    const paid = buildManualPayslipLine({ item_type: 'vacation', quantity: 2, vacation_category: 'paid' })
+    const saved = buildManualPayslipLine({ item_type: 'vacation', quantity: 2, vacation_category: 'saved' })
+    expect(paid.ok && paid.body.vacation_category).toBeFalsy()
+    expect(saved.ok && saved.body.vacation_category).toBe('saved')
+  })
+
+  it('needs a positive number of days', () => {
+    expect(buildManualPayslipLine({ item_type: 'vacation' })).toEqual({ ok: false, reason: 'no_amount' })
+    expect(buildManualPayslipLine({ item_type: 'vacation', quantity: 0 })).toEqual({ ok: false, reason: 'no_amount' })
+    expect(buildManualPayslipLine({ item_type: 'vacation', quantity: -1 })).toEqual({ ok: false, reason: 'no_amount' })
   })
 })

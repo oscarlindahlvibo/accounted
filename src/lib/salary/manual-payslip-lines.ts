@@ -22,8 +22,10 @@
  */
 import { roundOre } from '@/lib/money'
 import type { SalaryLineItemType } from '@/types'
+import type { VacationCategory } from '@/lib/salary/vacation-category'
 
 export type ManualPayslipLineType =
+  | 'vacation'
   | 'mileage_taxfree'
   | 'mileage_taxable'
   | 'traktamente_taxfree'
@@ -57,6 +59,14 @@ export interface ManualLineSpec {
   unit?: 'mil' | 'dagar' | 'timmar'
 }
 
+/** Vibo: a vacation line only records days taken (the månadslön runs on); no pay flags. */
+const DAYS_ONLY: ManualLineFlags = {
+  is_taxable: false,
+  is_avgift_basis: false,
+  is_vacation_basis: false,
+  is_gross_deduction: false,
+  is_net_deduction: false,
+}
 /** Kostnadsersättning at or under Skatteverket's schablon: net payout only. */
 const TAX_FREE: ManualLineFlags = {
   is_taxable: false,
@@ -99,6 +109,7 @@ const NET_DEDUCTION: ManualLineFlags = {
 
 /** In the order the dialog lists them: reimbursements, extra pay, deductions. */
 export const MANUAL_PAYSLIP_LINE_SPECS: Record<ManualPayslipLineType, ManualLineSpec> = {
+  vacation: { label: 'Semester (uttag)', flags: DAYS_ONLY, sign: 'addition', unit: 'dagar' },
   mileage_taxfree: { label: 'Milersättning (skattefri)', flags: TAX_FREE, sign: 'addition', unit: 'mil' },
   mileage_taxable: { label: 'Milersättning (skattepliktig)', flags: TAXABLE_REIMBURSEMENT, sign: 'addition', unit: 'mil' },
   traktamente_taxfree: { label: 'Traktamente (skattefritt)', flags: TAX_FREE, sign: 'addition', unit: 'dagar' },
@@ -127,6 +138,8 @@ export interface ManualLineInput {
   unit_price?: number | null
   /** Ignored when quantity and unit_price are both given. */
   amount?: number | null
+  /** Only for the vacation type: which pool the days draw from (omitted = paid). */
+  vacation_category?: VacationCategory | null
 }
 
 export interface ManualLineBody extends ManualLineFlags {
@@ -135,6 +148,7 @@ export interface ManualLineBody extends ManualLineFlags {
   quantity?: number
   unit_price?: number
   amount: number
+  vacation_category?: VacationCategory | null
 }
 
 /**
@@ -168,6 +182,22 @@ export function buildManualPayslipLine(input: ManualLineInput, caps: ManualLineC
   const quantity = finite(input.quantity)
   const unitPrice = finite(input.unit_price)
   const typed = finite(input.amount)
+  // Vibo: a vacation line is days taken, not money: it needs a positive
+  // quantity and carries amount 0 (the pay is the månadslön, unchanged).
+  if (input.item_type === 'vacation') {
+    if (quantity === undefined || quantity <= 0) return { ok: false, reason: 'no_amount' }
+    const vacationBody: ManualLineBody = {
+      item_type: 'vacation',
+      description: (input.description ?? '').trim() || spec.label,
+      amount: 0,
+      quantity,
+      ...spec.flags,
+    }
+    if (input.vacation_category && input.vacation_category !== 'paid') {
+      vacationBody.vacation_category = input.vacation_category
+    }
+    return { ok: true, body: vacationBody }
+  }
   const raw = quantity !== undefined && unitPrice !== undefined ? quantity * unitPrice : typed
   if (raw === undefined) return { ok: false, reason: 'no_amount' }
   const magnitude = roundOre(Math.abs(raw))
