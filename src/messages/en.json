@@ -5214,6 +5214,7 @@
     "valid_until_label": "Valid until",
     "currency_label": "Currency",
     "vat_treatment_label": "VAT treatment",
+    "vat_treatment_mixed": "Multiple VAT rates ({rates})",
     "your_reference_label": "Your reference",
     "our_reference_label": "Our reference",
     "bookkeeping_label": "Bookkeeping",

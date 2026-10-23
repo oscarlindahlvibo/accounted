@@ -1694,7 +1694,9 @@ export default function InvoiceEditor(props: InvoiceEditorProps = { mode: 'creat
   // `options` is what may LAWFULLY appear on a line (getPermittedVatRates),
   // `defaultRates` / `defaultRate` is what the form OFFERS by itself
   // (getAvailableVatRates). See components/invoices/line-vat-rates.ts.
-  const vatRatePlan = resolveLineVatRates(selectedCustomer)
+  // Before a customer is picked the rows still need a rate picker: offer the
+  // domestic set so a 12 % or 6 % row can be priced without first creating an article.
+  const vatRatePlan = resolveLineVatRates(selectedCustomer ?? { customer_type: 'swedish_business', country: 'SE' })
   // Effective rates of the priced lines, as the server will store them: an
   // absent rate falls back to the customer default (build-invoice-write).
   // Empty for a non-momsregistrerad seller, who charges nothing.
@@ -1718,11 +1720,15 @@ export default function InvoiceEditor(props: InvoiceEditorProps = { mode: 'creat
   // The Moms column itself shows only when a row's rate differs from the
   // customer's default (lib/invoices/editor/rows.ts); otherwise the row menu
   // changes a rate and Summering shows the VAT.
-  const showVatColumn = shouldShowVatColumn({
-    vatRegistered,
-    defaultRate: vatRatePlan.defaultRate,
-    rates: (watchItems ?? []).filter((item) => item?.line_type !== 'text').map((item) => item?.vat_rate),
-  })
+  // The rate is a per-row choice, so the Moms column is always there when there is a
+  // choice to make (a registered seller, a customer that takes more than one rate).
+  const showVatColumn =
+    shouldShowVatColumn({
+      vatRegistered,
+      defaultRate: vatRatePlan.defaultRate,
+      rates: (watchItems ?? []).filter((item) => item?.line_type !== 'text').map((item) => item?.vat_rate),
+    }) ||
+    (vatRegistered && !vatRatePlan.isPickerLocked && vatRatePlan.options.length > 1)
 
   // Calculate per-item VAT. When not VAT-registered every rate is forced to 0
   // so vatAmount stays 0 and total === subtotal.

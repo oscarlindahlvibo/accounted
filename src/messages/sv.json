@@ -5214,6 +5214,7 @@
     "valid_until_label": "Giltig till",
     "currency_label": "Valuta",
     "vat_treatment_label": "Momsbehandling",
+    "vat_treatment_mixed": "Flera momssatser ({rates})",
     "your_reference_label": "Er referens",
     "our_reference_label": "Vår referens",
     "bookkeeping_label": "Bokföring",

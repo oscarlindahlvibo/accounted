@@ -2366,7 +2366,14 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             </DefRow>
           )}
           <DefRow label={t('currency_label')}>{invoice.currency}</DefRow>
-          <DefRow label={t('vat_treatment_label')}>{getVatTreatmentLabel(invoice.vat_treatment)}</DefRow>
+          <DefRow label={t('vat_treatment_label')}>
+            {(() => {
+              const rates = [...new Set(invoice.items.filter((i) => !isTextLikeLine(i)).map((i) => Number(i.vat_rate ?? 0)))].sort((a, b) => b - a)
+              return rates.length > 1
+                ? t('vat_treatment_mixed', { rates: rates.map((r) => `${r} %`).join(', ') })
+                : getVatTreatmentLabel(invoice.vat_treatment)
+            })()}
+          </DefRow>
           {invoice.our_reference && (
             <DefRow label={t('our_reference_label')}>
               {invoice.our_reference.split(',').map((ref) => ref.trim()).join(', ')}
