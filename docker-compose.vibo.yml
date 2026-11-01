@@ -6,6 +6,8 @@
 services:
   app:
     image: !reset null
+    ports: !override
+      - "127.0.0.1:13000:3000"  # nginx proxies accounted.vibogruppen.se to localhost:13000
     build:
       context: .
       dockerfile: docker/Dockerfile
