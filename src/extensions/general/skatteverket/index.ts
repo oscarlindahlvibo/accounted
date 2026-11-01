@@ -1,3 +1,4 @@
+import { resolveSkvRedirectUri } from './lib/redirect-uri'
 import { sleep } from '@/lib/utils'
 import { z } from 'zod'
 import { requestCspNonce } from '@/lib/security/csp'
@@ -389,7 +390,7 @@ export const skatteverketExtension: Extension = {
         if (blocked) return blocked
 
         const state = newOAuthFlowId()
-        let redirectUri = `${getSkvOauthBaseUrl()}/api/extensions/ext/skatteverket/callback`
+        let redirectUri = resolveSkvRedirectUri(getSkvOauthBaseUrl())
 
         // Optional: where to send the user after the BankID round-trip.
         // Allowlisted to internal in-app paths to avoid open-redirect abuse.
