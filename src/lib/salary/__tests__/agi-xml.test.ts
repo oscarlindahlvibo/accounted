@@ -505,7 +505,7 @@ describe('generateAGIXml: Frånvarouppgift', () => {
     expect(idx16).toBeLessThan(idx20)
   })
 
-  it('emits required fields per Frånvarouppgift (AgRegistreradId, RedovisningsPeriod, FranvaroDatum, BetalningsmottagarId, Specifikationsnummer, FranvaroChoice)', () => {
+  it('emits required fields per Frånvarouppgift (AgRegistreradId, RedovisningsPeriod, FranvaroDatum, BetalningsmottagarId, Specifikationsnummer, FranvaroTyp)', () => {
     const xml = generateAGIXml(
       company,
       [{
@@ -521,8 +521,8 @@ describe('generateAGIXml: Frånvarouppgift', () => {
     expect(block).toContain('faltkod="821"') // FranvaroDatum
     expect(block).toContain('faltkod="215"') // BetalningsmottagarId
     expect(block).toContain('faltkod="822"') // FranvaroSpecifikationsnummer
-    expect(block).toContain('<gem:FranvaroChoice>')
-    expect(block).toContain('faltkod="823"') // FranvaroTyp inside choice
+    expect(block).not.toContain('FranvaroChoice') // schema group, not an element
+    expect(block).toContain('faltkod="823"') // FranvaroTyp
   })
 
   it('omits the section entirely when no employee has absenceEvents', () => {

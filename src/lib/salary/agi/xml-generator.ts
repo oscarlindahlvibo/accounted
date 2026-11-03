@@ -27,7 +27,7 @@ import { escapeXml } from '@/lib/xml/escape'
  * "Frånvarouppgift i samband med Arbetsgivardeklaration" technical doc:
  *   - One <gem:Franvarouppgift> per (employee, date, specifikationsnummer)
  *   - Sibling of <gem:Blankett>, top-level under <Skatteverket>
- *   - FranvaroChoice contains FranvaroTyp (TILLFALLIG_FORALDRAPENNING for VAB,
+ *   - FranvaroTyp (the schema's FranvaroChoice group is not an element; TILLFALLIG_FORALDRAPENNING for VAB,
  *     FORALDRAPENNING for parental leave): the borttag flow is not used.
  *   - Hours emitted via FranvaroTimmarTFP (FK825) for VAB or FranvaroTimmarFP
  *     (FK827) for parental. The procent variants (824/826) are not used:
@@ -605,9 +605,9 @@ export function generateAGIXml(
         lines.push(`    <gem:FranvaroDatum faltkod="821">${event.date}</gem:FranvaroDatum>`)
         lines.push(`    <gem:BetalningsmottagarId faltkod="215">${pnr}</gem:BetalningsmottagarId>`)
         lines.push(`    <gem:FranvaroSpecifikationsnummer faltkod="822">${specNumber}</gem:FranvaroSpecifikationsnummer>`)
-        lines.push('    <gem:FranvaroChoice>')
-        lines.push(`      <gem:FranvaroTyp faltkod="823">${franvaroTyp}</gem:FranvaroTyp>`)
-        lines.push('    </gem:FranvaroChoice>')
+        // FranvaroChoice is only a schema choice group, not an element: Skatteverket's
+        // validator rejects it, so FranvaroTyp sits directly under Franvarouppgift.
+        lines.push(`    <gem:FranvaroTyp faltkod="823">${franvaroTyp}</gem:FranvaroTyp>`)
         lines.push(`    <gem:${hoursElement} faltkod="${hoursFaltkod}">${formatHours(event.hours)}</gem:${hoursElement}>`)
         lines.push('  </gem:Franvarouppgift>')
       })
