@@ -890,6 +890,31 @@ export function AGIPanel(props: AGIPanelProps) {
 
   // ── Render branches ─────────────────────────────────────────────
 
+  // The XML download needs no Skatteverket connection: shown in the disabled and
+  // not-connected states too, so the file can be filed manually.
+  const manualDownload = (
+    <div className="mt-3 space-y-2">
+      <div className="flex justify-end">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={handleDownloadXml}
+          loading={actionLoading === 'download'}
+          title={t('download_xml_title')}
+        >
+          {actionLoading !== 'download' && <Download className="mr-2 h-3.5 w-3.5" />}
+          {t('download_xml_button')}
+        </Button>
+      </div>
+      {error && (
+        <p className="text-sm text-destructive">
+          <AlertCircle className="mr-1 inline h-3.5 w-3.5" />
+          {error}
+        </p>
+      )}
+    </div>
+  )
+
   if (extensionDisabled) {
     return (
       <DetailSection kicker={t('title')}>
@@ -898,6 +923,7 @@ export function AGIPanel(props: AGIPanelProps) {
           <code className="mx-1 rounded-sm bg-muted px-1 py-0.5 text-xs">SKATTEVERKET_ENABLED</code>
           {t('disabled_after')}
         </p>
+        {manualDownload}
       </DetailSection>
     )
   }
@@ -925,6 +951,7 @@ export function AGIPanel(props: AGIPanelProps) {
             </Button>
           </div>
         )}
+        {manualDownload}
       </DetailSection>
     )
   }
