@@ -11,6 +11,11 @@ import {
 import { roundOre } from '@/lib/money'
 import { ISO_DATE_RE } from '@/lib/invariants'
 import { reminderPrincipal } from '@/lib/email/reminder-templates'
+import {
+  downloadDocumentObject,
+  linkToJournalEntry,
+  uploadDocument,
+} from '@/lib/core/documents/document-service'
 import type { CompanySettings, Currency, Customer, Invoice } from '@/types'
 import { buildStatement, nextReminderLevel } from './builder'
 import { createCollectiveFeeEntry } from './fee-entry'
@@ -438,11 +443,22 @@ export async function sendDocument(ctx: Ctx, input: SendInput): Promise<SendResu
     }
   }
 
+  // Archive exactly what the customer received (WORM, 7-year retention). Failure only warns:
+  // the document can still be re-rendered from its snapshot.
+  let archivedId: string | null = null
+  try {
+    archivedId = await archivePdf(ctx, documentId, number, pdf, issueDate)
+  } catch (err) {
+    ctx.log.warn('collective-invoice: could not archive the sent PDF', err)
+    warnings.push('ARCHIVE_FAILED')
+  }
+
   let feeEntryId: string | null = null
   if (statement.totals.fee_total > 0) {
     try {
       feeEntryId = await bookFee(ctx, documentId, number, statement.totals.fee_total, issueDate)
       if (!feeEntryId) warnings.push('FEE_NOT_BOOKED_NO_PERIOD')
+      else if (archivedId) await linkArchiveToEntry(ctx, archivedId, feeEntryId)
     } catch (err) {
       ctx.log.error('collective-invoice: fee booking failed', err)
       warnings.push('FEE_NOT_BOOKED')
@@ -456,6 +472,45 @@ export async function sendDocument(ctx: Ctx, input: SendInput): Promise<SendResu
     pay_amount: statement.totals.pay_amount,
     fee_journal_entry_id: feeEntryId,
     warnings,
+  }
+}
+
+/** Store the PDF the customer received as an immutable document and remember its id on the snapshot. */
+async function archivePdf(
+  ctx: Ctx,
+  documentId: string,
+  number: string,
+  pdf: Buffer,
+  issueDate: string,
+): Promise<string> {
+  const buffer = new Uint8Array(pdf).buffer as ArrayBuffer
+  const doc = await uploadDocument(
+    ctx.supabase,
+    ctx.userId,
+    ctx.companyId,
+    { name: `${number}.pdf`, buffer, type: 'application/pdf' },
+    { upload_source: 'system', extractionOwner: 'none' },
+  )
+  const { data: row } = await ctx.supabase
+    .from('collective_invoices')
+    .select('snapshot')
+    .eq('id', documentId)
+    .eq('company_id', ctx.companyId)
+    .maybeSingle()
+  const snapshot = { ...((row?.snapshot as Record<string, unknown> | null) ?? {}), archived_document_id: doc.id, issue_date: issueDate }
+  await ctx.supabase
+    .from('collective_invoices')
+    .update({ snapshot })
+    .eq('id', documentId)
+    .eq('company_id', ctx.companyId)
+  return doc.id
+}
+
+async function linkArchiveToEntry(ctx: Ctx, archivedId: string, entryId: string): Promise<void> {
+  try {
+    await linkToJournalEntry(ctx.supabase, ctx.companyId, archivedId, entryId)
+  } catch (err) {
+    ctx.log.warn('collective-invoice: could not link the archived PDF to the fee entry', err)
   }
 }
 
@@ -565,6 +620,8 @@ export async function retryFeeBooking(ctx: Ctx, documentId: string): Promise<{ f
   const issueDate = (doc.snapshot as { issue_date?: string } | null)?.issue_date ?? today()
   const entryId = await bookFee(ctx, doc.id, doc.number, Number(doc.fee_amount), issueDate)
   if (!entryId) throw new CollectiveError('NO_OPEN_PERIOD', 'No open fiscal period covers the document date', 409)
+  const archived = (doc.snapshot as { archived_document_id?: string } | null)?.archived_document_id
+  if (archived) await linkArchiveToEntry(ctx, archived, entryId)
   return { fee_journal_entry_id: entryId }
 }
 
@@ -616,6 +673,12 @@ export async function renderStoredPdf(ctx: Ctx, documentId: string): Promise<{ p
     .maybeSingle()
   if (!doc) throw new CollectiveError('NOT_FOUND', 'Document not found', 404)
 
+  const archivedId = (doc.snapshot as { archived_document_id?: string } | null)?.archived_document_id
+  if (archivedId) {
+    const original = await readArchivedPdf(ctx, archivedId)
+    if (original) return { pdf: original, number: doc.number }
+  }
+
   const [company, customer, settings] = await Promise.all([
     loadCompany(ctx),
     loadCustomer(ctx, doc.customer_id),
@@ -634,4 +697,17 @@ export async function renderStoredPdf(ctx: Ctx, documentId: string): Promise<{ p
     },
   })
   return { pdf, number: doc.number }
+}
+
+/** The exact bytes the customer received, or null when the archive cannot be read (caller re-renders). */
+async function readArchivedPdf(ctx: Ctx, archivedId: string): Promise<Buffer | null> {
+  const { data: att } = await ctx.supabase
+    .from('document_attachments')
+    .select('storage_path')
+    .eq('id', archivedId)
+    .eq('company_id', ctx.companyId)
+    .maybeSingle()
+  if (!att?.storage_path) return null
+  const { blob } = await downloadDocumentObject(ctx.supabase, att.storage_path, ctx.companyId)
+  return blob ? Buffer.from(await blob.arrayBuffer()) : null
 }

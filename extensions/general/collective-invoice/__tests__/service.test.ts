@@ -13,6 +13,13 @@ vi.mock('@/lib/email/invoice-sender', () => ({ resolveInvoiceSender: vi.fn().moc
 vi.mock('@/lib/invoices/pdf-render-helpers', () => ({
   prepareInvoicePdfRender: vi.fn(async (company: unknown) => ({ company })),
 }))
+const uploadDocument = vi.fn()
+const linkToJournalEntry = vi.fn()
+vi.mock('@/lib/core/documents/document-service', () => ({
+  uploadDocument: (...args: unknown[]) => uploadDocument(...args),
+  linkToJournalEntry: (...args: unknown[]) => linkToJournalEntry(...args),
+  downloadDocumentObject: vi.fn(),
+}))
 vi.mock('../lib/fee-entry', () => ({
   createCollectiveFeeEntry: (...args: unknown[]) => createFeeEntry(...args),
 }))
@@ -85,6 +92,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   sendEmail.mockResolvedValue({ success: true, messageId: 'm-1' })
   createFeeEntry.mockResolvedValue('je-1')
+  uploadDocument.mockResolvedValue({ id: 'doc-9' })
+  linkToJournalEntry.mockResolvedValue({})
 })
 
 describe('prepare', () => {
@@ -216,6 +225,36 @@ describe('sendDocument', () => {
       'create_collective_invoice',
       expect.objectContaining({ p_prefix: 'SF-', p_kind: 'reminder', p_fee_mode: 'per_document', p_fee_amount: 60 }),
     )
+  })
+
+  it('archives the PDF the customer received and links it to the fee verifikat', async () => {
+    const invoices = defaultInvoices()
+    const { fingerprint, pay } = await fingerprintFor(invoices)
+    const { ctx, mock } = makeCtx()
+    queueSend(mock, invoices)
+
+    await sendDocument(ctx, { customerId: 'cust-1', kind: 'reminder', fingerprint, expectedPayAmount: pay })
+
+    expect(uploadDocument).toHaveBeenCalledTimes(1)
+    const [, , companyId, file, meta] = uploadDocument.mock.calls[0]
+    expect(companyId).toBe('co-1')
+    expect(file).toMatchObject({ name: 'SF-0001.pdf', type: 'application/pdf' })
+    expect(meta).toMatchObject({ upload_source: 'system' })
+    expect(linkToJournalEntry).toHaveBeenCalledWith(expect.anything(), 'co-1', 'doc-9', 'je-1')
+  })
+
+  it('still reports success, with a warning, when archiving fails', async () => {
+    uploadDocument.mockRejectedValue(new Error('storage down'))
+    const invoices = defaultInvoices()
+    const { fingerprint, pay } = await fingerprintFor(invoices)
+    const { ctx, mock } = makeCtx()
+    queueSend(mock, invoices)
+
+    const result = await sendDocument(ctx, { customerId: 'cust-1', kind: 'reminder', fingerprint, expectedPayAmount: pay })
+
+    expect(result.status).toBe('sent')
+    expect(result.warnings).toContain('ARCHIVE_FAILED')
+    expect(linkToJournalEntry).not.toHaveBeenCalled()
   })
 
   it('refuses when the invoices changed since the preview and sends nothing', async () => {

@@ -1294,3 +1294,4 @@ One line per decision: `[YYYY-MM-DD] <decision>: <why>`. Appended by agents and 
 [2026-12-03] collective-invoice PDF is re-rendered from the stored snapshot, not archived in WORM: archiving is left to a follow-up.
 [2026-12-03] collective-invoice supports foreign currencies as one document per (customer, currency): a statement never mixes currencies, the fee stays SEK (statutory, as in core) and is shown separately from the foreign amount to pay; interest follows core (invoice currency).
 [2026-12-03] collective-invoice currency added via new migration 20260827090100 (not by editing 20260827090000): the RPC gets p_currency with a default so the old 16-arg call still works.
+[2026-12-03] collective-invoice now archives the sent PDF via uploadDocument (WORM, source 'system'), links it to the fee verifikat and serves those exact bytes later; supersedes the earlier re-render-only decision. Archive failure only warns.
