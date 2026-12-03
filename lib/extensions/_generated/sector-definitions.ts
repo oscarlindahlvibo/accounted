@@ -196,5 +196,22 @@ export const EXTENSION_DEFINITIONS: Record<string, ExtensionDefinition[]> = {
           "hasOwnData": true,
           "subscriptionNotice": "Kräver ett Google-konto. Varje brevlåda kopplas av sin egen ägare och kan kopplas från när som helst."
     },
+    {
+          "slug": "collective-invoice",
+          "name": "Samlingsfaktura",
+          "sector": "general",
+          "category": "accounting",
+          "icon": "FileStack",
+          "dataPattern": "both",
+          "description": "Samla en kunds öppna fakturor, förfallna och ej förfallna, i ett dokument med eget nummer",
+          "longDescription": "Bygger en samlingsfaktura eller samlingspåminnelse per kund med bolagets uppgifter och logotyp, ett eget löpnummer som betalningsreferens, dröjsmålsränta och valfri påminnelseavgift (en per dokument eller en per förfallen faktura, med separat belopp för företag och privatpersoner). Avgiften bokförs som ett verifikat via bokföringsmotorn. De ursprungliga fakturorna ändras aldrig. Kräver att e-posttillägget är aktiverat för utskick.",
+          "readsCoreTables": [
+                "invoices",
+                "customers",
+                "company_settings",
+                "invoice_reminders"
+          ],
+          "hasOwnData": true
+    },
   ],
 }

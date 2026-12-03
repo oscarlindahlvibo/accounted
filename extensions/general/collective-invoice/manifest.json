@@ -1,0 +1,20 @@
+{
+  "id": "collective-invoice",
+  "sector": "general",
+  "exportName": "collectiveInvoiceExtension",
+  "entryPoint": "@/extensions/general/collective-invoice",
+  "workspace": "@/components/extensions/general/CollectiveInvoiceWorkspace",
+  "requiredEnvVars": [],
+  "optionalEnvVars": [],
+  "npmDependencies": [],
+  "definition": {
+    "name": "Samlingsfaktura",
+    "category": "accounting",
+    "icon": "FileStack",
+    "dataPattern": "both",
+    "hasOwnData": true,
+    "readsCoreTables": ["invoices", "customers", "company_settings", "invoice_reminders"],
+    "description": "Samla en kunds öppna fakturor, förfallna och ej förfallna, i ett dokument med eget nummer",
+    "longDescription": "Bygger en samlingsfaktura eller samlingspåminnelse per kund med bolagets uppgifter och logotyp, ett eget löpnummer som betalningsreferens, dröjsmålsränta och valfri påminnelseavgift (en per dokument eller en per förfallen faktura, med separat belopp för företag och privatpersoner). Avgiften bokförs som ett verifikat via bokföringsmotorn. De ursprungliga fakturorna ändras aldrig. Kräver att e-posttillägget är aktiverat för utskick."
+  }
+}
