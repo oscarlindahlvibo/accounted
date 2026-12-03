@@ -8434,6 +8434,18 @@
     "message": "Eget meddelande",
     "message_help": "Läggs till i mejlet och på PDF:en.",
     "save": "Spara",
-    "fee_in_sek": "Påminnelseavgiften ({amount}) debiteras alltid i SEK och betalas separat från beloppet i utländsk valuta."
+    "fee_in_sek": "Påminnelseavgiften ({amount}) debiteras alltid i SEK och betalas separat från beloppet i utländsk valuta.",
+    "cancel": "Avbryt",
+    "bulk_select_all": "Markera alla",
+    "bulk_select_row": "Markera {name}",
+    "bulk_send_selected": "Skicka {count} valda",
+    "bulk_title": "Skicka till {count} kunder",
+    "bulk_col_amount": "Att betala",
+    "bulk_send": "Skicka {count}",
+    "bulk_confirm_title": "Skicka {count} dokument?",
+    "bulk_confirm_description": "{count} dokument skickas ett i taget, var och en med eget nummer. Dokument där fakturorna ändrats sedan förhandsgranskningen hoppas över och kan skickas om efteråt.",
+    "bulk_done_title": "Utskicket är klart",
+    "bulk_result_summary": "{ok} av {total} dokument skickades.",
+    "bulk_close": "Stäng"
   }
 }

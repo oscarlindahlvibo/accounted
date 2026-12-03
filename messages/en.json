@@ -8434,6 +8434,18 @@
     "message": "Custom message",
     "message_help": "Added to the e-mail and the PDF.",
     "save": "Save",
-    "fee_in_sek": "The reminder fee ({amount}) is always charged in SEK and paid separately from the foreign-currency amount."
+    "fee_in_sek": "The reminder fee ({amount}) is always charged in SEK and paid separately from the foreign-currency amount.",
+    "cancel": "Cancel",
+    "bulk_select_all": "Select all",
+    "bulk_select_row": "Select {name}",
+    "bulk_send_selected": "Send {count} selected",
+    "bulk_title": "Send to {count} customers",
+    "bulk_col_amount": "Amount to pay",
+    "bulk_send": "Send {count}",
+    "bulk_confirm_title": "Send {count} documents?",
+    "bulk_confirm_description": "{count} documents are sent one at a time, each with its own number. A document whose invoices changed since the preview is skipped and can be sent again afterwards.",
+    "bulk_done_title": "Sending finished",
+    "bulk_result_summary": "{ok} of {total} documents were sent.",
+    "bulk_close": "Close"
   }
 }

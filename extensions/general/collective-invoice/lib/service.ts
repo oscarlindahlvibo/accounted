@@ -711,3 +711,119 @@ async function readArchivedPdf(ctx: Ctx, archivedId: string): Promise<Buffer | n
   const { blob } = await downloadDocumentObject(ctx.supabase, att.storage_path, ctx.companyId)
   return blob ? Buffer.from(await blob.arrayBuffer()) : null
 }
+
+/** Most documents one bulk request may preview or send; keeps a request inside the serverless time limit. */
+export const BULK_LIMIT = 25
+
+export interface BulkTarget {
+  customerId: string
+  currency?: string
+  kind: DocumentKind
+}
+
+export interface BulkPreviewItem {
+  customer_id: string
+  currency: string
+  kind: DocumentKind
+  customer_name: string | null
+  line_count: number
+  overdue_count: number
+  pay_amount: number
+  fee_total: number
+  fingerprint: string
+  pay_by: string
+  /** Error code when this document cannot be sent (no e-mail, no payment account, ...), else null. */
+  blocker: string | null
+}
+
+/** Preview several documents at once; one that cannot be built is reported, never fatal for the rest. */
+export async function previewBulk(ctx: Ctx, targets: BulkTarget[], payBy?: string): Promise<BulkPreviewItem[]> {
+  if (targets.length > BULK_LIMIT) {
+    throw new CollectiveError('BULK_LIMIT', `At most ${BULK_LIMIT} documents per batch`, 400)
+  }
+  const out: BulkPreviewItem[] = []
+  for (const t of targets) {
+    const currency = (t.currency ?? 'SEK').toUpperCase()
+    try {
+      const p = await prepare(ctx, { customerId: t.customerId, currency, kind: t.kind, payBy })
+      let blocker: string | null = null
+      try {
+        assertSendable(p)
+      } catch (err) {
+        blocker = err instanceof CollectiveError ? err.code : 'INTERNAL_ERROR'
+      }
+      out.push({
+        customer_id: t.customerId,
+        currency,
+        kind: t.kind,
+        customer_name: p.customer.name,
+        line_count: p.statement.lines.length,
+        overdue_count: p.statement.totals.overdue_count,
+        pay_amount: p.statement.totals.pay_amount,
+        fee_total: p.statement.totals.fee_total,
+        fingerprint: p.statement.fingerprint,
+        pay_by: p.payBy,
+        blocker,
+      })
+    } catch (err) {
+      if (!(err instanceof CollectiveError)) throw err
+      out.push({
+        customer_id: t.customerId,
+        currency,
+        kind: t.kind,
+        customer_name: null,
+        line_count: 0,
+        overdue_count: 0,
+        pay_amount: 0,
+        fee_total: 0,
+        fingerprint: '',
+        pay_by: payBy ?? '',
+        blocker: err.code,
+      })
+    }
+  }
+  return out
+}
+
+export interface BulkSendTarget extends BulkTarget {
+  fingerprint: string
+  expectedPayAmount: number
+}
+
+export type BulkSendResult =
+  | { customer_id: string; currency: string; ok: true; number: string; warnings: string[] }
+  | { customer_id: string; currency: string; ok: false; code: string }
+
+/**
+ * Send several documents one after another. Each goes through the same checks
+ * as a single send (fingerprint, duplicate guard, numbering), so a changed or
+ * unsendable customer fails alone and the rest still go out.
+ */
+export async function sendBulk(ctx: Ctx, targets: BulkSendTarget[], payBy?: string): Promise<BulkSendResult[]> {
+  if (targets.length > BULK_LIMIT) {
+    throw new CollectiveError('BULK_LIMIT', `At most ${BULK_LIMIT} documents per batch`, 400)
+  }
+  const results: BulkSendResult[] = []
+  for (const t of targets) {
+    const currency = (t.currency ?? 'SEK').toUpperCase()
+    try {
+      const r = await sendDocument(ctx, {
+        customerId: t.customerId,
+        currency,
+        kind: t.kind,
+        payBy,
+        fingerprint: t.fingerprint,
+        expectedPayAmount: t.expectedPayAmount,
+      })
+      results.push({ customer_id: t.customerId, currency, ok: true, number: r.number, warnings: r.warnings })
+    } catch (err) {
+      if (!(err instanceof CollectiveError)) {
+        ctx.log.error('collective-invoice: unexpected bulk send failure', err)
+        results.push({ customer_id: t.customerId, currency, ok: false, code: 'INTERNAL_ERROR' })
+        continue
+      }
+      results.push({ customer_id: t.customerId, currency, ok: false, code: err.code })
+    }
+  }
+  return results
+}

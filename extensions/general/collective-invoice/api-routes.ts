@@ -15,6 +15,9 @@ import {
   retryFeeBooking,
   sendDocument,
   assertSendable,
+  previewBulk,
+  sendBulk,
+  BULK_LIMIT,
 } from './lib/service'
 
 /** User-facing messages are Swedish; the English text rides along as message_en. */
@@ -49,6 +52,7 @@ const MESSAGES: Record<string, { sv: string; en: string }> = {
   NO_FEE: { sv: 'Dokumentet har ingen avgift.', en: 'The document carries no fee.' },
   ALREADY_BOOKED: { sv: 'Avgiften är redan bokförd.', en: 'The fee is already booked.' },
   NO_OPEN_PERIOD: { sv: 'Inget öppet räkenskapsår täcker dokumentets datum.', en: 'No open fiscal period covers the document date.' },
+  BULK_LIMIT: { sv: 'Högst 25 dokument åt gången.', en: 'At most 25 documents at a time.' },
   VALIDATION_ERROR: { sv: 'Ogiltiga uppgifter.', en: 'Invalid input.' },
 }
 
@@ -89,6 +93,30 @@ const PreviewQuery = z.object({
   customer_id: z.string().uuid(),
   kind: KindSchema.default('reminder'),
   currency: CurrencySchema,
+  pay_by: IsoDate.optional(),
+})
+
+const BulkTargetSchema = z.object({
+  customer_id: z.string().uuid(),
+  currency: CurrencySchema,
+  kind: KindSchema,
+})
+
+const BulkPreviewBody = z.object({
+  items: z.array(BulkTargetSchema).min(1).max(BULK_LIMIT),
+  pay_by: IsoDate.optional(),
+})
+
+const BulkSendBody = z.object({
+  items: z
+    .array(
+      BulkTargetSchema.extend({
+        fingerprint: z.string().min(16).max(128),
+        expected_pay_amount: z.number().min(0),
+      }),
+    )
+    .min(1)
+    .max(BULK_LIMIT),
   pay_by: IsoDate.optional(),
 })
 
@@ -222,6 +250,38 @@ export const collectiveInvoiceApiRoutes: ApiRouteDefinition[] = [
       expectedPayAmount: parsed.data.expected_pay_amount,
     })
     return NextResponse.json({ data: result })
+  }),
+
+  route('POST', '/bulk-preview', {}, async (req, ctx) => {
+    const parsed = BulkPreviewBody.safeParse(await req.json().catch(() => null))
+    if (!parsed.success) return validationError(parsed.error)
+    const data = await previewBulk(
+      ctx,
+      parsed.data.items.map((i) => ({ customerId: i.customer_id, currency: i.currency, kind: i.kind })),
+      parsed.data.pay_by,
+    )
+    return NextResponse.json({
+      data: data.map((r) => ({ ...r, blocker_message: r.blocker ? (MESSAGES[r.blocker]?.sv ?? null) : null })),
+    })
+  }),
+
+  route('POST', '/bulk-send', { write: true }, async (req, ctx) => {
+    const parsed = BulkSendBody.safeParse(await req.json().catch(() => null))
+    if (!parsed.success) return validationError(parsed.error)
+    const data = await sendBulk(
+      ctx,
+      parsed.data.items.map((i) => ({
+        customerId: i.customer_id,
+        currency: i.currency,
+        kind: i.kind,
+        fingerprint: i.fingerprint,
+        expectedPayAmount: i.expected_pay_amount,
+      })),
+      parsed.data.pay_by,
+    )
+    return NextResponse.json({
+      data: data.map((r) => (r.ok ? r : { ...r, message: MESSAGES[r.code]?.sv ?? MESSAGES.INTERNAL_ERROR?.sv ?? 'Något gick fel.' })),
+    })
   }),
 
   route('GET', '/history', {}, async (_req, ctx) => {

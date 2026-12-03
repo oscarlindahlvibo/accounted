@@ -30,6 +30,9 @@ import {
   prepare,
   retryFeeBooking,
   sendDocument,
+  sendBulk,
+  previewBulk,
+  BULK_LIMIT,
 } from '../lib/service'
 
 const TODAY = new Date().toISOString().slice(0, 10)
@@ -478,5 +481,44 @@ describe('CollectiveError', () => {
   it('carries code and status', () => {
     const e = new CollectiveError('X', 'msg', 418)
     expect([e.code, e.status, e.message]).toEqual(['X', 418, 'msg'])
+  })
+})
+
+describe('bulk', () => {
+  it('previews each target and reports one that cannot be sent without failing the rest', async () => {
+    const { ctx, mock } = makeCtx()
+    queuePrepare(mock, defaultInvoices())
+    queuePrepare(mock, defaultInvoices(), customer({ id: 'cust-2', email: null }))
+
+    const items = await previewBulk(ctx, [
+      { customerId: 'cust-1', kind: 'reminder' },
+      { customerId: 'cust-2', kind: 'reminder' },
+    ])
+
+    expect(items[0]).toMatchObject({ blocker: null, currency: 'SEK', line_count: 2 })
+    expect(items[0].fingerprint).toHaveLength(64)
+    expect(items[1].blocker).toBe('CUSTOMER_EMAIL_MISSING')
+  })
+
+  it('sends one after another and lets a stale document fail alone', async () => {
+    const { fingerprint, pay } = await fingerprintFor(defaultInvoices())
+    const { ctx, mock } = makeCtx()
+    queuePrepare(mock, defaultInvoices()) // first target: fingerprint will not match
+    queueSend(mock, defaultInvoices()) // second target goes through
+
+    const results = await sendBulk(ctx, [
+      { customerId: 'cust-1', kind: 'reminder', fingerprint: 'e'.repeat(64), expectedPayAmount: pay },
+      { customerId: 'cust-1', kind: 'reminder', fingerprint, expectedPayAmount: pay },
+    ])
+
+    expect(results[0]).toMatchObject({ ok: false, code: 'STATEMENT_CHANGED' })
+    expect(results[1]).toMatchObject({ ok: true, number: 'SF-0001' })
+    expect(sendEmail).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a batch larger than the limit before doing any work', async () => {
+    const { ctx } = makeCtx()
+    const many = Array.from({ length: BULK_LIMIT + 1 }, () => ({ customerId: 'cust-1', kind: 'reminder' as const }))
+    await expect(previewBulk(ctx, many)).rejects.toMatchObject({ code: 'BULK_LIMIT', status: 400 })
   })
 })

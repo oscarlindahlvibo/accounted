@@ -10,6 +10,8 @@ const getOverview = vi.fn()
 const listHistory = vi.fn()
 const loadSettings = vi.fn()
 const renderPdf = vi.fn()
+const sendBulk = vi.fn()
+const previewBulk = vi.fn()
 
 vi.mock('@/lib/auth/require-write', () => ({
   requireWritePermission: (...args: unknown[]) => requireWritePermission(...args),
@@ -27,6 +29,8 @@ vi.mock('../lib/service', async () => {
     listHistory: (...a: unknown[]) => listHistory(...a),
     loadSettings: (...a: unknown[]) => loadSettings(...a),
     renderPdf: (...a: unknown[]) => renderPdf(...a),
+    sendBulk: (...a: unknown[]) => sendBulk(...a),
+    previewBulk: (...a: unknown[]) => previewBulk(...a),
   }
 })
 
@@ -90,6 +94,7 @@ describe('auth and permissions', () => {
     const bodies: Array<[string, string, unknown]> = [
       ['PUT', '/settings', { feeMode: 'none' }],
       ['POST', '/send', { customer_id: UUID }],
+      ['POST', '/bulk-send', { items: [] }],
       ['POST', '/:id/book-fee', undefined],
     ]
     for (const [m, p, b] of bodies) {
@@ -97,6 +102,7 @@ describe('auth and permissions', () => {
       expect(res.status).toBe(403)
     }
     expect(sendDocument).not.toHaveBeenCalled()
+    expect(sendBulk).not.toHaveBeenCalled()
     expect(retryFeeBooking).not.toHaveBeenCalled()
   })
 
@@ -262,5 +268,41 @@ describe('per-document routes', () => {
     listHistory.mockResolvedValue([{ id: 'ci-1' }])
     const res = await find('GET', '/history').handler(req('GET', '/history'), ctx())
     expect((await json(res)).data).toEqual([{ id: 'ci-1' }])
+  })
+})
+
+describe('bulk routes', () => {
+  const item = { customer_id: UUID, currency: 'SEK', kind: 'reminder' }
+
+  it('bulk-preview adds a Swedish blocker message', async () => {
+    previewBulk.mockResolvedValue([{ ...item, blocker: 'CUSTOMER_EMAIL_MISSING' }, { ...item, blocker: null }])
+    const res = await find('POST', '/bulk-preview').handler(req('POST', '/bulk-preview', { items: [item, item] }), ctx())
+    const { data } = await json(res)
+    expect(data[0].blocker_message).toContain('e-postadress')
+    expect(data[1].blocker_message).toBeNull()
+  })
+
+  it('bulk-send needs a fingerprint and amount per item', async () => {
+    const bad = await find('POST', '/bulk-send').handler(req('POST', '/bulk-send', { items: [item] }), ctx())
+    expect(bad.status).toBe(400)
+  })
+
+  it('bulk-send passes camelCased targets and adds messages to failures', async () => {
+    sendBulk.mockResolvedValue([
+      { customer_id: UUID, currency: 'SEK', ok: true, number: 'SF-0001', warnings: [] },
+      { customer_id: UUID, currency: 'SEK', ok: false, code: 'STATEMENT_CHANGED' },
+    ])
+    const body = { items: [{ ...item, fingerprint: 'f'.repeat(64), expected_pay_amount: 100 }] }
+    const res = await find('POST', '/bulk-send').handler(req('POST', '/bulk-send', body), ctx())
+    const { data } = await json(res)
+    expect(sendBulk.mock.calls[0][1][0]).toMatchObject({ customerId: UUID, expectedPayAmount: 100, currency: 'SEK' })
+    expect(data[0].ok).toBe(true)
+    expect(data[1].message).toContain('ändrats')
+  })
+
+  it('refuses more than 25 items', async () => {
+    const items = Array.from({ length: 26 }, () => item)
+    const res = await find('POST', '/bulk-preview').handler(req('POST', '/bulk-preview', { items }), ctx())
+    expect(res.status).toBe(400)
   })
 })

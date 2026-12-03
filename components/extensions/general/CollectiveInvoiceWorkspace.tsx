@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { Checkbox } from '@/components/ui/checkbox'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { AttnLine } from '@/components/ui/attn-line'
@@ -153,6 +154,8 @@ function OverviewTab() {
   const [kind, setKind] = useState<Kind>('reminder')
   const [rows, setRows] = useState<OverviewRow[] | null>(null)
   const [selected, setSelected] = useState<OverviewRow | null>(null)
+  const [checked, setChecked] = useState<Set<string>>(new Set())
+  const [bulkOpen, setBulkOpen] = useState(false)
 
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -175,17 +178,38 @@ function OverviewTab() {
     [rows, kind],
   )
 
+  const rowKey = (r: OverviewRow) => `${r.customer_id}|${r.currency}`
+  const checkedRows = visible.filter((r) => checked.has(rowKey(r)))
+  const allChecked = visible.length > 0 && checkedRows.length === visible.length
+  const toggle = (r: OverviewRow) =>
+    setChecked((prev) => {
+      const next = new Set(prev)
+      if (next.has(rowKey(r))) next.delete(rowKey(r))
+      else next.add(rowKey(r))
+      return next
+    })
+
   return (
     <div className="space-y-4">
-      <SegmentedControl<Kind>
-        aria-label={t('kind_label')}
-        value={kind}
-        onChange={setKind}
-        options={[
-          { value: 'reminder', label: t('kind_reminder') },
-          { value: 'invoice', label: t('kind_invoice') },
-        ]}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <SegmentedControl<Kind>
+          aria-label={t('kind_label')}
+          value={kind}
+          onChange={(k) => {
+            setKind(k)
+            setChecked(new Set())
+          }}
+          options={[
+            { value: 'reminder', label: t('kind_reminder') },
+            { value: 'invoice', label: t('kind_invoice') },
+          ]}
+        />
+        {checkedRows.length > 0 && (
+          <Button size="sm" onClick={() => setBulkOpen(true)}>
+            {t('bulk_send_selected', { count: checkedRows.length })}
+          </Button>
+        )}
+      </div>
       {rows === null ? (
         <Skeleton className="h-40 w-full" />
       ) : visible.length === 0 ? (
@@ -194,6 +218,13 @@ function OverviewTab() {
         <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr>
+              <th className={TH_CLASS}>
+                <Checkbox
+                  aria-label={t('bulk_select_all')}
+                  checked={allChecked}
+                  onCheckedChange={(v) => setChecked(v === true ? new Set(visible.map(rowKey)) : new Set())}
+                />
+              </th>
               <th className={TH_CLASS}>{t('col_customer')}</th>
               <th className={cn(TH_CLASS, 'text-right')}>{t('col_open')}</th>
               <th className={cn(TH_CLASS, 'text-right')}>{t('col_overdue')}</th>
@@ -204,7 +235,14 @@ function OverviewTab() {
           </thead>
           <tbody className="stagger-enter">
             {visible.map((r) => (
-              <tr key={`${r.customer_id}|${r.currency}`} className="hover:bg-secondary/35">
+              <tr key={rowKey(r)} className="hover:bg-secondary/35">
+                <td className={TD_CLASS}>
+                  <Checkbox
+                    aria-label={t('bulk_select_row', { name: r.name })}
+                    checked={checked.has(rowKey(r))}
+                    onCheckedChange={() => toggle(r)}
+                  />
+                </td>
                 <td className={TD_CLASS}>
                   {r.name}
                   {r.currency !== 'SEK' && <span className="ml-2 text-xs text-muted-foreground">{r.currency}</span>}
@@ -228,6 +266,18 @@ function OverviewTab() {
           </tbody>
         </table>
       )}
+      {bulkOpen && (
+        <BulkDialog
+          rows={checkedRows}
+          kind={kind}
+          onClose={() => setBulkOpen(false)}
+          onDone={() => {
+            setBulkOpen(false)
+            setChecked(new Set())
+            setReloadKey((k) => k + 1)
+          }}
+        />
+      )}
       {selected && (
         <ReviewDialog
           row={selected}
@@ -240,6 +290,174 @@ function OverviewTab() {
         />
       )}
     </div>
+  )
+}
+
+interface BulkPreviewItem {
+  customer_id: string
+  currency: string
+  kind: Kind
+  customer_name: string | null
+  line_count: number
+  pay_amount: number
+  fee_total: number
+  fingerprint: string
+  blocker: string | null
+  blocker_message: string | null
+}
+
+type BulkResult =
+  | { customer_id: string; currency: string; ok: true; number: string; warnings: string[] }
+  | { customer_id: string; currency: string; ok: false; code: string; message?: string }
+
+function BulkDialog({
+  rows,
+  kind,
+  onClose,
+  onDone,
+}: {
+  rows: OverviewRow[]
+  kind: Kind
+  onClose: () => void
+  onDone: () => void
+}) {
+  const t = useTranslations('collective_invoice')
+  const locale = useLocale()
+  const { toast } = useToast()
+  const [items, setItems] = useState<BulkPreviewItem[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [confirm, setConfirm] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [results, setResults] = useState<BulkResult[] | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    api<BulkPreviewItem[]>('/bulk-preview', locale, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: rows.map((r) => ({ customer_id: r.customer_id, currency: r.currency, kind })),
+      }),
+    })
+      .then((data) => !cancelled && setItems(data))
+      .catch((err) => !cancelled && setError((err as Error).message))
+    return () => {
+      cancelled = true
+    }
+  }, [rows, kind, locale])
+
+  const sendable = (items ?? []).filter((i) => !i.blocker)
+  const nameOf = (id: string, currency: string) =>
+    items?.find((i) => i.customer_id === id && i.currency === currency)?.customer_name ?? id
+
+  async function send() {
+    setSending(true)
+    try {
+      const data = await api<BulkResult[]>('/bulk-send', locale, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: sendable.map((i) => ({
+            customer_id: i.customer_id,
+            currency: i.currency,
+            kind: i.kind,
+            fingerprint: i.fingerprint,
+            expected_pay_amount: i.pay_amount,
+          })),
+        }),
+      })
+      setResults(data)
+    } catch (err) {
+      toast({ title: t('send_failed'), description: (err as Error).message, variant: 'destructive' })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const okCount = (results ?? []).filter((r) => r.ok).length
+
+  return (
+    <>
+      <Dialog open onOpenChange={(open) => !open && (results ? onDone() : onClose())}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{results ? t('bulk_done_title') : t('bulk_title', { count: rows.length })}</DialogTitle>
+            <DialogDescription>{kind === 'reminder' ? t('kind_reminder') : t('kind_invoice')}</DialogDescription>
+          </DialogHeader>
+
+          {error && <AttnLine>{error}</AttnLine>}
+          {!items && !error && <Skeleton className="h-40 w-full" />}
+
+          {items && !results && (
+            <table className="w-full border-collapse text-[13px]">
+              <thead>
+                <tr>
+                  <th className={TH_CLASS}>{t('col_customer')}</th>
+                  <th className={cn(TH_CLASS, 'text-right')}>{t('bulk_col_amount')}</th>
+                  <th className={TH_CLASS} />
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((i) => (
+                  <tr key={`${i.customer_id}|${i.currency}`}>
+                    <td className={TD_CLASS}>
+                      {i.customer_name ?? i.customer_id}
+                      {i.currency !== 'SEK' && <span className="ml-2 text-xs text-muted-foreground">{i.currency}</span>}
+                    </td>
+                    <td className={cn(TD_CLASS, 'text-right tabular-nums')}>
+                      {i.blocker ? '' : formatCurrency(i.pay_amount, i.currency)}
+                    </td>
+                    <td className={cn(TD_CLASS, 'text-xs text-muted-foreground')}>
+                      {i.blocker ? (i.blocker_message ?? i.blocker) : ''}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {results && (
+            <div className="space-y-2 text-[13px]">
+              <p>{t('bulk_result_summary', { ok: okCount, total: results.length })}</p>
+              <ul className="space-y-1">
+                {results.map((r) => (
+                  <li key={`${r.customer_id}|${r.currency}`} className="flex justify-between gap-4">
+                    <span>{nameOf(r.customer_id, r.currency)}</span>
+                    <span className="text-muted-foreground">
+                      {r.ok ? (r.warnings.length > 0 ? `${r.number} (${t('sent_with_warnings')})` : r.number) : (r.message ?? r.code)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <DialogFooter>
+            {results ? (
+              <Button onClick={onDone}>{t('bulk_close')}</Button>
+            ) : (
+              <>
+                <Button variant="outline" onClick={onClose}>
+                  {t('cancel')}
+                </Button>
+                <Button disabled={sendable.length === 0 || sending} onClick={() => setConfirm(true)}>
+                  {sending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {t('bulk_send', { count: sendable.length })}
+                </Button>
+              </>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={t('bulk_confirm_title', { count: sendable.length })}
+        description={t('bulk_confirm_description', { count: sendable.length })}
+        confirmLabel={t('bulk_send', { count: sendable.length })}
+        onConfirm={send}
+      />
+    </>
   )
 }
 
