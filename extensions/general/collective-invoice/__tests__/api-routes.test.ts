@@ -160,17 +160,22 @@ describe('preview', () => {
       company: {},
       settings: DEFAULT_SETTINGS,
       payBy: '2026-12-13',
-      skippedForeign: 2,
+      currency: 'EUR',
     })
     const res = await find('GET', '/preview').handler(req('GET', `/preview?customer_id=${UUID}`), ctx())
     const { data } = await json(res)
     expect(data.blocker).toBe('NOTHING_TO_SEND')
     expect(data.blocker_message).toContain('inga öppna fakturor')
-    expect(data.skipped_foreign).toBe(2)
+    expect(data.currency).toBe('EUR')
+  })
+
+  it('rejects a currency the platform does not support', async () => {
+    const res = await find('GET', '/preview').handler(req('GET', `/preview?customer_id=${UUID}&currency=XXX`), ctx())
+    expect(res.status).toBe(400)
   })
 
   it('preview-pdf streams a PDF, never cached', async () => {
-    prepare.mockResolvedValue({ statement: { lines: [{}] }, customer: {}, company: {}, settings: DEFAULT_SETTINGS, payBy: '2026-12-13', skippedForeign: 0 })
+    prepare.mockResolvedValue({ statement: { lines: [{}] }, customer: {}, company: {}, settings: DEFAULT_SETTINGS, payBy: '2026-12-13', currency: 'SEK' })
     renderPdf.mockResolvedValue(Buffer.from('%PDF-1.7 test'))
     const res = await find('GET', '/preview-pdf').handler(req('GET', `/preview-pdf?customer_id=${UUID}`), ctx())
     expect(res.headers.get('content-type')).toBe('application/pdf')
@@ -198,6 +203,7 @@ describe('send', () => {
     expect((await json(res)).data.number).toBe('SF-0001')
     expect(sendDocument).toHaveBeenCalledWith(c, {
       customerId: UUID,
+      currency: 'SEK',
       kind: 'reminder',
       payBy: undefined,
       fingerprint: body.fingerprint,

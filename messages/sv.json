@@ -8382,7 +8382,6 @@
     "send_failed": "Utskicket misslyckades",
     "confirm_fee": "Påminnelseavgiften {amount} bokförs som verifikat (1510/3990).",
     "confirm_no_fee": "Ingen påminnelseavgift bokförs.",
-    "skipped_foreign": "{count, plural, one {# faktura i utländsk valuta ingår inte} other {# fakturor i utländsk valuta ingår inte}} i dokumentet.",
     "line_invoice": "Faktura",
     "line_due": "Förfallodatum",
     "line_days": "Dagar",
@@ -8434,6 +8433,7 @@
     "include_interest_help": "Räknas på förfallna fakturor och visas på påminnelsen.",
     "message": "Eget meddelande",
     "message_help": "Läggs till i mejlet och på PDF:en.",
-    "save": "Spara"
+    "save": "Spara",
+    "fee_in_sek": "Påminnelseavgiften ({amount}) debiteras alltid i SEK och betalas separat från beloppet i utländsk valuta."
   }
 }

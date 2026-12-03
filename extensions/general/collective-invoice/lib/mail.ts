@@ -27,6 +27,7 @@ interface Copy {
   introReminder: (overdue: number, total: number) => string
   payLine: (amount: string, date: string) => string
   notDue: (amount: string) => string
+  feeSek: (amount: string) => string
   reference: (number: string) => string
   attachment: string
   closing: string
@@ -41,6 +42,7 @@ const COPY: Record<'sv' | 'en', Copy> = {
     introReminder: (overdue, total) =>
       `Enligt våra uppgifter har ${overdue} av dina ${total} öppna fakturor förfallit till betalning. Se bifogad sammanställning.`,
     payLine: (amount, date) => `Att betala: ${amount} senast ${date}.`,
+    feeSek: (amount) => `Dessutom tillkommer en påminnelseavgift på ${amount}, som betalas i svenska kronor.`,
     notDue: (amount) => `Ytterligare ${amount} avser fakturor som ännu inte förfallit och betalas senast på respektive förfallodatum.`,
     reference: (n) => `Ange ${n} som referens vid betalning.`,
     attachment: 'Sammanställningen finns som PDF i bilagan.',
@@ -54,6 +56,7 @@ const COPY: Record<'sv' | 'en', Copy> = {
     introReminder: (overdue, total) =>
       `According to our records ${overdue} of your ${total} open invoices are overdue. Please see the attached statement.`,
     payLine: (amount, date) => `Amount to pay: ${amount} by ${date}.`,
+    feeSek: (amount) => `In addition, a reminder fee of ${amount} applies, payable in Swedish kronor.`,
     notDue: (amount) => `A further ${amount} relates to invoices that are not yet due and is payable by their own due dates.`,
     reference: (n) => `Please use ${n} as the payment reference.`,
     attachment: 'The statement is attached as a PDF.',
@@ -77,9 +80,12 @@ function paragraphs(input: CollectiveMailInput): string[] {
   } else {
     out.push(c.introInvoice(statement.lines.length))
   }
-  out.push(c.payLine(formatCurrency(statement.totals.pay_amount), formatDate(input.payBy)))
+  out.push(c.payLine(formatCurrency(statement.totals.pay_amount, statement.currency), formatDate(input.payBy)))
+  if (statement.currency !== 'SEK' && statement.totals.fee_total > 0) {
+    out.push(c.feeSek(formatCurrency(statement.totals.fee_total, 'SEK')))
+  }
   if (statement.kind === 'reminder' && statement.totals.not_due_total > 0) {
-    out.push(c.notDue(formatCurrency(statement.totals.not_due_total)))
+    out.push(c.notDue(formatCurrency(statement.totals.not_due_total, statement.currency)))
   }
   out.push(c.reference(input.number))
   if (input.message.trim()) out.push(input.message.trim())

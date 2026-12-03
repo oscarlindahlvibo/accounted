@@ -11,7 +11,7 @@ import {
 import { roundOre } from '@/lib/money'
 import { ISO_DATE_RE } from '@/lib/invariants'
 import { reminderPrincipal } from '@/lib/email/reminder-templates'
-import type { CompanySettings, Customer, Invoice } from '@/types'
+import type { CompanySettings, Currency, Customer, Invoice } from '@/types'
 import { buildStatement, nextReminderLevel } from './builder'
 import { createCollectiveFeeEntry } from './fee-entry'
 import { buildHtml, buildSubject, buildText } from './mail'
@@ -75,19 +75,21 @@ async function loadCustomer(ctx: Ctx, customerId: string): Promise<Customer> {
 
 interface OpenInvoiceRow extends OpenInvoice {
   customer_id: string
+  currency: string
 }
 
 /**
- * Open, payable SEK invoices for the company (optionally one customer).
- * Credit notes, proformas, invoices with an active credit note and invoices
- * in another currency are left out; the foreign-currency ones are counted so
- * the UI can say they were skipped instead of silently hiding them.
+ * Open, payable invoices for the company (optionally one customer, optionally
+ * one currency). Credit notes, proformas and invoices with an active credit
+ * note are left out. Every row carries its currency: a document never mixes
+ * currencies, so callers group by (customer, currency).
  */
 async function loadOpenInvoices(
   ctx: Ctx,
   company: CompanySettings,
   customerId?: string,
-): Promise<{ rows: OpenInvoiceRow[]; skippedForeign: Map<string, number> }> {
+  currency?: string,
+): Promise<{ rows: OpenInvoiceRow[] }> {
   let query = ctx.supabase
     .from('invoices')
     .select('*, credit_notes:invoices!credited_invoice_id(id, status, creation_complete)')
@@ -98,22 +100,18 @@ async function loadOpenInvoices(
     .order('due_date', { ascending: true })
     .limit(2000)
   if (customerId) query = query.eq('customer_id', customerId)
+  if (currency) query = query.eq('currency', currency)
 
   const { data, error } = await query
   if (error) throw new CollectiveError('INVOICES_LOAD_FAILED', error.message, 500)
 
   const rows: OpenInvoiceRow[] = []
-  const skippedForeign = new Map<string, number>()
 
   for (const raw of (data ?? []) as Array<Invoice & { credit_notes?: Array<{ status: string; creation_complete?: boolean }> }>) {
     const activeCredit = (raw.credit_notes ?? []).some(
       (cn) => cn.status !== 'cancelled' && cn.creation_complete !== false,
     )
     if (activeCredit || !raw.invoice_number || !raw.due_date) continue
-    if (raw.currency !== 'SEK') {
-      skippedForeign.set(raw.customer_id, (skippedForeign.get(raw.customer_id) ?? 0) + 1)
-      continue
-    }
     // What the customer actually owes: "Att betala" (after ROT/RUT-avdrag and ore
     // rounding) minus what is already paid, never more than the recorded remainder.
     const toPay = reminderPrincipal(raw, company)
@@ -127,13 +125,15 @@ async function loadOpenInvoices(
       due_date: raw.due_date,
       remaining,
       customer_id: raw.customer_id,
+      currency: raw.currency || 'SEK',
     })
   }
-  return { rows, skippedForeign }
+  return { rows }
 }
 
 export interface OverviewRow {
   customer_id: string
+  currency: string
   name: string
   email: string | null
   customer_type: string
@@ -142,21 +142,22 @@ export interface OverviewRow {
   invoices_total: number
   overdue_total: number
   max_days_overdue: number
-  skipped_foreign: number
 }
 
 /** Every customer with open invoices, worst overdue first. */
 export async function getOverview(ctx: Ctx): Promise<OverviewRow[]> {
   const company = await loadCompany(ctx)
-  const { rows, skippedForeign } = await loadOpenInvoices(ctx, company)
+  const { rows } = await loadOpenInvoices(ctx, company)
   const asOf = today()
 
-  const byCustomer = new Map<string, OpenInvoiceRow[]>()
+  // One overview row per (customer, currency): that is one document.
+  const groups = new Map<string, OpenInvoiceRow[]>()
   for (const r of rows) {
     if (r.remaining <= 0) continue
-    byCustomer.set(r.customer_id, [...(byCustomer.get(r.customer_id) ?? []), r])
+    const key = `${r.customer_id}|${r.currency}`
+    groups.set(key, [...(groups.get(key) ?? []), r])
   }
-  const ids = [...new Set([...byCustomer.keys(), ...skippedForeign.keys()])]
+  const ids = [...new Set(rows.map((r) => r.customer_id))]
   if (ids.length === 0) return []
 
   const { data: customers, error } = await ctx.supabase
@@ -168,31 +169,36 @@ export async function getOverview(ctx: Ctx): Promise<OverviewRow[]> {
 
   const out: OverviewRow[] = []
   for (const c of (customers ?? []) as Array<Pick<Customer, 'id' | 'name' | 'email' | 'customer_type'>>) {
-    const list = byCustomer.get(c.id) ?? []
-    const overdue = list.filter((i) => i.due_date < asOf)
-    out.push({
-      customer_id: c.id,
-      name: c.name,
-      email: c.email,
-      customer_type: c.customer_type,
-      open_count: list.length,
-      overdue_count: overdue.length,
-      invoices_total: roundOre(list.reduce((s, i) => s + i.remaining, 0)),
-      overdue_total: roundOre(overdue.reduce((s, i) => s + i.remaining, 0)),
-      max_days_overdue: overdue.reduce(
-        (m, i) => Math.max(m, Math.floor((Date.parse(asOf) - Date.parse(i.due_date)) / 86_400_000)),
-        0,
-      ),
-      skipped_foreign: skippedForeign.get(c.id) ?? 0,
-    })
+    for (const [key, list] of groups) {
+      const [customerId, currency] = key.split('|')
+      if (customerId !== c.id) continue
+      const overdue = list.filter((i) => i.due_date < asOf)
+      out.push({
+        customer_id: c.id,
+        currency,
+        name: c.name,
+        email: c.email,
+        customer_type: c.customer_type,
+        open_count: list.length,
+        overdue_count: overdue.length,
+        invoices_total: roundOre(list.reduce((s, i) => s + i.remaining, 0)),
+        overdue_total: roundOre(overdue.reduce((s, i) => s + i.remaining, 0)),
+        max_days_overdue: overdue.reduce(
+          (m, i) => Math.max(m, Math.floor((Date.parse(asOf) - Date.parse(i.due_date)) / 86_400_000)),
+          0,
+        ),
+      })
+    }
   }
-  return out
-    .filter((r) => r.open_count > 0 || r.skipped_foreign > 0)
-    .sort((a, b) => b.max_days_overdue - a.max_days_overdue || b.invoices_total - a.invoices_total)
+  return out.sort(
+    (a, b) => b.max_days_overdue - a.max_days_overdue || b.invoices_total - a.invoices_total,
+  )
 }
 
 export interface PrepareInput {
   customerId: string
+  /** ISO currency; one document covers one currency. Default SEK. */
+  currency?: string
   kind: DocumentKind
   payBy?: string
 }
@@ -203,7 +209,7 @@ export interface Prepared {
   company: CompanySettings
   settings: CollectiveInvoiceSettings
   payBy: string
-  skippedForeign: number
+  currency: string
 }
 
 export function resolvePayBy(input: string | undefined, settings: CollectiveInvoiceSettings): string {
@@ -224,19 +230,21 @@ export async function prepare(ctx: Ctx, input: PrepareInput): Promise<Prepared> 
     loadCustomer(ctx, input.customerId),
   ])
   const payBy = resolvePayBy(input.payBy, settings)
-  const { rows, skippedForeign } = await loadOpenInvoices(ctx, company, customer.id)
+  const currency = (input.currency ?? 'SEK').toUpperCase()
+  const { rows } = await loadOpenInvoices(ctx, company, customer.id, currency)
 
   const statement = buildStatement({
     customerId: customer.id,
     customerType: customer.customer_type,
     kind: input.kind,
+    currency,
     invoices: rows,
     asOfDate: today(),
     payBy,
     settings,
     interestRateOverride: company.reminder_interest_rate_override ?? null,
   })
-  return { statement, customer, company, settings, payBy, skippedForeign: skippedForeign.get(customer.id) ?? 0 }
+  return { statement, customer, company, settings, payBy, currency }
 }
 
 export async function renderPdf(args: {
@@ -249,7 +257,9 @@ export async function renderPdf(args: {
   // No currency argument: that skips the per-invoice payment-account assertion (we check it ourselves)
   // while still resolving the company logo into something react-pdf can draw.
   const { company: renderCompany } = await prepareInvoicePdfRender(company)
-  const account = resolveInvoicePaymentAccount(company, 'SEK')
+  const currency = (statement.currency ?? 'SEK') as Currency
+  const account = resolveInvoicePaymentAccount(company, currency)
+  const feeAccount = currency === 'SEK' ? null : resolveInvoicePaymentAccount(company, 'SEK')
   return renderToBuffer(
     CollectiveInvoicePDF({
       number: args.number,
@@ -257,6 +267,7 @@ export async function renderPdf(args: {
       customer,
       company: renderCompany,
       account,
+      feeAccount,
       issueDate: args.issueDate,
       payBy,
       message: settings.message,
@@ -276,10 +287,23 @@ export function assertSendable(p: Prepared): void {
   if (!customer.email) {
     throw new CollectiveError('CUSTOMER_EMAIL_MISSING', 'Customer has no e-mail address', 400)
   }
-  if (!hasUsableInvoicePaymentAccount(resolveInvoicePaymentAccount(company, 'SEK'), 'SEK')) {
+  const currency = (statement.currency ?? 'SEK') as Currency
+  if (!hasUsableInvoicePaymentAccount(resolveInvoicePaymentAccount(company, currency), currency)) {
     throw new CollectiveError(
       'PAYMENT_ACCOUNT_MISSING',
-      'No SEK payment account is configured, so the customer would have nothing to pay to',
+      `No ${currency} payment account is configured, so the customer would have nothing to pay to`,
+      400,
+    )
+  }
+  // The statutory fee is always SEK: on a foreign-currency document it needs a SEK account of its own.
+  if (
+    currency !== 'SEK' &&
+    statement.totals.fee_total > 0 &&
+    !hasUsableInvoicePaymentAccount(resolveInvoicePaymentAccount(company, 'SEK'), 'SEK')
+  ) {
+    throw new CollectiveError(
+      'PAYMENT_ACCOUNT_MISSING',
+      'The reminder fee is charged in SEK but no SEK payment account is configured',
       400,
     )
   }
@@ -341,6 +365,7 @@ export async function sendDocument(ctx: Ctx, input: SendInput): Promise<SendResu
       customer: { name: customer.name, language, type: customer.customer_type },
       settings: { message: settings.message },
     },
+    p_currency: statement.currency,
     p_lines: statement.lines.map((l) => ({
       invoice_id: l.invoice_id,
       invoice_number: l.invoice_number,
@@ -556,6 +581,7 @@ export interface HistoryRow {
   fee_amount: number
   interest_total: number
   total_due: number
+  currency: string
   fee_journal_entry_id: string | null
   sent_at: string | null
   created_at: string
@@ -565,7 +591,7 @@ export async function listHistory(ctx: Ctx, limit = 100): Promise<HistoryRow[]> 
   const { data, error } = await ctx.supabase
     .from('collective_invoices')
     .select(
-      'id, number, kind, status, customer_id, email_to, pay_by, invoices_total, fee_amount, interest_total, total_due, fee_journal_entry_id, sent_at, created_at, customer:customers(name)',
+      'id, number, kind, status, customer_id, email_to, pay_by, invoices_total, fee_amount, interest_total, total_due, currency, fee_journal_entry_id, sent_at, created_at, customer:customers(name)',
     )
     .eq('company_id', ctx.companyId)
     .order('created_at', { ascending: false })

@@ -21,6 +21,8 @@ export interface BuildStatementInput {
   customerId: string
   customerType: string | null
   kind: DocumentKind
+  /** ISO currency of every invoice in `invoices`; a statement never mixes currencies. */
+  currency?: string
   invoices: OpenInvoice[]
   asOfDate: string
   payBy: string
@@ -39,6 +41,7 @@ export interface BuildStatementInput {
 export function buildStatement(input: BuildStatementInput): Statement {
   const { kind, settings } = input
   const isReminder = kind === 'reminder'
+  const currency = input.currency ?? 'SEK'
 
   const lines: StatementLine[] = input.invoices
     .filter((inv) => inv.remaining > 0)
@@ -85,7 +88,7 @@ export function buildStatement(input: BuildStatementInput): Statement {
         : 0
 
   const payAmount = isReminder
-    ? roundOre(overdueTotal + interestTotal + feeTotal)
+    ? roundOre(overdueTotal + interestTotal + (currency === 'SEK' ? feeTotal : 0))
     : invoicesTotal
 
   const interestRate =
@@ -103,6 +106,7 @@ export function buildStatement(input: BuildStatementInput): Statement {
       JSON.stringify([
         input.customerId,
         kind,
+        currency,
         input.payBy,
         feeMode,
         feeUnit,
@@ -113,6 +117,7 @@ export function buildStatement(input: BuildStatementInput): Statement {
 
   return {
     kind,
+    currency,
     as_of_date: input.asOfDate,
     lines,
     totals: {

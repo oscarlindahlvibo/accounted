@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { roundOre } from '@/lib/money'
 import { createQueuedMockSupabase } from '@/tests/helpers'
 
 const sendEmail = vi.fn()
@@ -116,12 +117,18 @@ describe('prepare', () => {
     }
   })
 
-  it('counts foreign-currency invoices as skipped instead of mixing currencies', async () => {
+  it('builds one document per currency and asks the database for that currency only', async () => {
     const { ctx, mock } = makeCtx()
-    queuePrepare(mock, [invoice('1', -30), invoice('2', -30, { currency: 'EUR' })])
-    const p = await prepare(ctx, { customerId: 'cust-1', kind: 'reminder' })
-    expect(p.skippedForeign).toBe(1)
+    queuePrepare(mock, [invoice('2', -30, { currency: 'EUR' })])
+    const p = await prepare(ctx, { customerId: 'cust-1', kind: 'reminder', currency: 'EUR' })
+    expect(p.currency).toBe('EUR')
+    expect(p.statement.currency).toBe('EUR')
     expect(p.statement.lines).toHaveLength(1)
+    // The fee is SEK and is not added to a EUR amount to pay.
+    expect(p.statement.totals.pay_amount).toBe(
+      roundOre(p.statement.totals.overdue_total + p.statement.totals.interest_total),
+    )
+    expect(p.statement.totals.fee_total).toBeGreaterThan(0)
   })
 
   it('owes only "Att betala": ROT/RUT deduction and partial payments reduce the remainder', async () => {
@@ -394,7 +401,7 @@ describe('retryFeeBooking', () => {
 })
 
 describe('getOverview', () => {
-  it('groups per customer, sorts the most overdue first and flags skipped foreign invoices', async () => {
+  it('groups per customer and currency and sorts the most overdue first', async () => {
     const { ctx, mock } = makeCtx()
     mock.enqueueMany([
       { data: company },
@@ -415,10 +422,10 @@ describe('getOverview', () => {
       },
     ])
     const rows = await getOverview(ctx)
-    expect(rows.map((r) => r.customer_id)).toEqual(['b', 'a', 'c'])
+    expect(rows.map((r) => `${r.customer_id}|${r.currency}`)).toEqual(['b|SEK', 'a|SEK', 'c|EUR'])
     const b = rows[0]
     expect(b).toMatchObject({ open_count: 2, overdue_count: 1, max_days_overdue: 60, invoices_total: 2000 })
-    expect(rows[2]).toMatchObject({ open_count: 0, skipped_foreign: 1 })
+    expect(rows[2]).toMatchObject({ open_count: 1, currency: 'EUR' })
   })
 
   it('returns an empty list when nothing is open', async () => {

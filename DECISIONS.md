@@ -1292,3 +1292,5 @@ One line per decision: `[YYYY-MM-DD] <decision>: <why>`. Appended by agents and 
 [2026-12-03] collective-invoice consumer fee hard-capped at 60 kr (Lag 1981:739); business ceiling 1000 is a sanity limit only, legal basis not verified.
 [2026-12-03] collective reminders insert core invoice_reminders rows with reminder_fee 0: stops core cron from double-dunning or double-charging the fee.
 [2026-12-03] collective-invoice PDF is re-rendered from the stored snapshot, not archived in WORM: archiving is left to a follow-up.
+[2026-12-03] collective-invoice supports foreign currencies as one document per (customer, currency): a statement never mixes currencies, the fee stays SEK (statutory, as in core) and is shown separately from the foreign amount to pay; interest follows core (invoice currency).
+[2026-12-03] collective-invoice currency added via new migration 20260827090100 (not by editing 20260827090000): the RPC gets p_currency with a default so the old 16-arg call still works.

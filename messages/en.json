@@ -8382,7 +8382,6 @@
     "send_failed": "Sending failed",
     "confirm_fee": "The reminder fee {amount} is booked as a voucher (1510/3990).",
     "confirm_no_fee": "No reminder fee is booked.",
-    "skipped_foreign": "{count, plural, one {# foreign-currency invoice is} other {# foreign-currency invoices are}} not included in the document.",
     "line_invoice": "Invoice",
     "line_due": "Due date",
     "line_days": "Days",
@@ -8434,6 +8433,7 @@
     "include_interest_help": "Calculated on overdue invoices and shown on the reminder.",
     "message": "Custom message",
     "message_help": "Added to the e-mail and the PDF.",
-    "save": "Save"
+    "save": "Save",
+    "fee_in_sek": "The reminder fee ({amount}) is always charged in SEK and paid separately from the foreign-currency amount."
   }
 }

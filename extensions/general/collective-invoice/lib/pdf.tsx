@@ -30,6 +30,8 @@ const TEXT = {
     allOpen: 'Summa öppna fakturor',
     payNow: 'Att betala nu',
     payAll: 'Att betala',
+    feeSekExtra: 'Påminnelseavgift, betalas i SEK',
+    feeAccount: 'Avgiften betalas i SEK till',
     payment: 'Betalning',
     reference: 'Ange som referens',
     bankgiro: 'Bankgiro',
@@ -70,6 +72,8 @@ const TEXT = {
     allOpen: 'Total open invoices',
     payNow: 'Amount to pay now',
     payAll: 'Amount to pay',
+    feeSekExtra: 'Reminder fee, payable in SEK',
+    feeAccount: 'The fee is paid in SEK to',
     payment: 'Payment',
     reference: 'Use as reference',
     bankgiro: 'Bankgiro',
@@ -142,6 +146,8 @@ export interface CollectivePdfProps {
   company: CompanySettings
   /** SEK payment instructions (resolveInvoicePaymentAccount). */
   account: InvoicePaymentAccount | null
+  /** SEK account the fee is paid to when the document currency is not SEK. */
+  feeAccount?: InvoicePaymentAccount | null
   issueDate: string
   payBy: string
   message: string
@@ -234,8 +240,8 @@ export function CollectiveInvoicePDF(props: CollectivePdfProps) {
               <Text style={styles.cDate}>{line.invoice_date ? formatDate(line.invoice_date) : ''}</Text>
               <Text style={styles.cDue}>{formatDate(line.due_date)}</Text>
               <Text style={styles.cDays}>{line.days_overdue > 0 ? String(line.days_overdue) : ''}</Text>
-              <Text style={styles.cInterest}>{line.interest > 0 ? formatCurrency(line.interest) : ''}</Text>
-              <Text style={styles.cAmount}>{formatCurrency(line.remaining)}</Text>
+              <Text style={styles.cInterest}>{line.interest > 0 ? formatCurrency(line.interest, statement.currency) : ''}</Text>
+              <Text style={styles.cAmount}>{formatCurrency(line.remaining, statement.currency)}</Text>
             </View>
           ))}
         </View>
@@ -245,37 +251,43 @@ export function CollectiveInvoicePDF(props: CollectivePdfProps) {
             <>
               <View style={styles.totalRow}>
                 <Text>{t.overdue}</Text>
-                <Text>{formatCurrency(totals.overdue_total)}</Text>
+                <Text>{formatCurrency(totals.overdue_total, statement.currency)}</Text>
               </View>
               {totals.interest_total > 0 ? (
                 <View style={styles.totalRow}>
                   <Text>{t.interestTotal}</Text>
-                  <Text>{formatCurrency(totals.interest_total)}</Text>
+                  <Text>{formatCurrency(totals.interest_total, statement.currency)}</Text>
                 </View>
               ) : null}
-              {totals.fee_total > 0 ? (
+              {totals.fee_total > 0 && statement.currency === 'SEK' ? (
                 <View style={styles.totalRow}>
                   <Text>{feeLabel}</Text>
-                  <Text>{formatCurrency(totals.fee_total)}</Text>
+                  <Text>{formatCurrency(totals.fee_total, 'SEK')}</Text>
                 </View>
               ) : null}
               {totals.not_due_total > 0 ? (
                 <View style={styles.totalRow}>
                   <Text style={styles.muted}>{t.notDue}</Text>
-                  <Text style={styles.muted}>{formatCurrency(totals.not_due_total)}</Text>
+                  <Text style={styles.muted}>{formatCurrency(totals.not_due_total, statement.currency)}</Text>
                 </View>
               ) : null}
             </>
           ) : (
             <View style={styles.totalRow}>
               <Text>{t.allOpen}</Text>
-              <Text>{formatCurrency(totals.invoices_total)}</Text>
+              <Text>{formatCurrency(totals.invoices_total, statement.currency)}</Text>
             </View>
           )}
           <View style={styles.grand}>
             <Text>{isReminder ? t.payNow : t.payAll}</Text>
-            <Text>{formatCurrency(totals.pay_amount)}</Text>
+            <Text>{formatCurrency(totals.pay_amount, statement.currency)}</Text>
           </View>
+          {statement.currency !== 'SEK' && totals.fee_total > 0 ? (
+            <View style={styles.totalRow}>
+              <Text>{t.feeSekExtra}</Text>
+              <Text>{formatCurrency(totals.fee_total, 'SEK')}</Text>
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.paymentBox} wrap={false}>
@@ -302,6 +314,11 @@ export function CollectiveInvoicePDF(props: CollectivePdfProps) {
           {account?.clearing_number && account.account_number ? (
             <Text>
               {account.bank_name ?? t.bank} {t.account}: {account.clearing_number}-{account.account_number}
+            </Text>
+          ) : null}
+          {statement.currency !== 'SEK' && totals.fee_total > 0 && props.feeAccount ? (
+            <Text style={styles.muted}>
+              {t.feeAccount}: {props.feeAccount.bankgiro ? `${t.bankgiro} ${props.feeAccount.bankgiro}` : props.feeAccount.plusgiro ? `${t.plusgiro} ${props.feeAccount.plusgiro}` : props.feeAccount.iban ? `${t.iban} ${props.feeAccount.iban}` : ''}
             </Text>
           ) : null}
           {account?.swish ? (

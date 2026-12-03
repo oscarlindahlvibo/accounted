@@ -83,16 +83,19 @@ function validationError(error: z.ZodError): Response {
 
 const KindSchema = z.enum(['invoice', 'reminder'])
 const IsoDate = isoDateSchema
+const CurrencySchema = z.enum(['SEK', 'EUR', 'USD', 'GBP', 'NOK', 'DKK']).default('SEK')
 
 const PreviewQuery = z.object({
   customer_id: z.string().uuid(),
   kind: KindSchema.default('reminder'),
+  currency: CurrencySchema,
   pay_by: IsoDate.optional(),
 })
 
 const SendBody = z.object({
   customer_id: z.string().uuid(),
   kind: KindSchema,
+  currency: CurrencySchema,
   pay_by: IsoDate.optional(),
   fingerprint: z.string().min(16).max(128),
   expected_pay_amount: z.number().min(0),
@@ -154,6 +157,7 @@ export const collectiveInvoiceApiRoutes: ApiRouteDefinition[] = [
     const prepared = await prepare(ctx, {
       customerId: parsed.data.customer_id,
       kind: parsed.data.kind,
+      currency: parsed.data.currency,
       payBy: parsed.data.pay_by,
     })
     let blocker: string | null = null
@@ -173,7 +177,7 @@ export const collectiveInvoiceApiRoutes: ApiRouteDefinition[] = [
           language: prepared.customer.language,
         },
         pay_by: prepared.payBy,
-        skipped_foreign: prepared.skippedForeign,
+        currency: prepared.currency,
         blocker,
         blocker_message: blocker ? (MESSAGES[blocker]?.sv ?? null) : null,
       },
@@ -186,6 +190,7 @@ export const collectiveInvoiceApiRoutes: ApiRouteDefinition[] = [
     const prepared = await prepare(ctx, {
       customerId: parsed.data.customer_id,
       kind: parsed.data.kind,
+      currency: parsed.data.currency,
       payBy: parsed.data.pay_by,
     })
     if (prepared.statement.lines.length === 0) return errorResponse('NOTHING_TO_SEND', 400)
@@ -211,6 +216,7 @@ export const collectiveInvoiceApiRoutes: ApiRouteDefinition[] = [
     const result = await sendDocument(ctx, {
       customerId: parsed.data.customer_id,
       kind: parsed.data.kind,
+      currency: parsed.data.currency,
       payBy: parsed.data.pay_by,
       fingerprint: parsed.data.fingerprint,
       expectedPayAmount: parsed.data.expected_pay_amount,

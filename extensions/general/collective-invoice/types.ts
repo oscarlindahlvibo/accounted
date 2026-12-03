@@ -48,12 +48,15 @@ export interface StatementTotals {
   /** Remaining on invoices not yet due. */
   not_due_total: number
   interest_total: number
+  /** Paminnelseavgift in SEK, whatever the document currency. */
   fee_total: number
   overdue_count: number
   /**
    * What the customer is asked to pay by the pay-by date:
    *  - reminder: overdue + interest + fee (not-due invoices are listed, never demanded early)
    *  - invoice:  everything open (the customer may settle all in one payment)
+   * In the document currency. The fee is added only when that currency is SEK;
+   * on a foreign-currency document it is a separate SEK amount (fee_total).
    */
   pay_amount: number
 }
@@ -63,6 +66,8 @@ export interface Statement {
   as_of_date: string
   lines: StatementLine[]
   totals: StatementTotals
+  /** ISO currency of every amount except fee_total (the statutory fee is always SEK). */
+  currency: string
   fee_mode: FeeMode
   /** Fee per charged unit (document or overdue invoice); 0 when no fee. */
   fee_unit: number

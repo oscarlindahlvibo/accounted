@@ -45,6 +45,7 @@ interface Settings {
 
 interface OverviewRow {
   customer_id: string
+  currency: string
   name: string
   email: string | null
   open_count: number
@@ -52,7 +53,6 @@ interface OverviewRow {
   invoices_total: number
   overdue_total: number
   max_days_overdue: number
-  skipped_foreign: number
 }
 
 interface StatementLine {
@@ -67,6 +67,7 @@ interface StatementLine {
 interface Preview {
   statement: {
     kind: Kind
+    currency: string
     lines: StatementLine[]
     totals: {
       invoices_total: number
@@ -83,7 +84,6 @@ interface Preview {
   }
   customer: { id: string; name: string; email: string | null }
   pay_by: string
-  skipped_foreign: number
   blocker: string | null
   blocker_message: string | null
 }
@@ -96,6 +96,7 @@ interface HistoryRow {
   customer_name: string | null
   pay_by: string
   total_due: number
+  currency: string
   fee_amount: number
   fee_journal_entry_id: string | null
   sent_at: string | null
@@ -203,19 +204,20 @@ function OverviewTab() {
           </thead>
           <tbody className="stagger-enter">
             {visible.map((r) => (
-              <tr key={r.customer_id} className="hover:bg-secondary/35">
+              <tr key={`${r.customer_id}|${r.currency}`} className="hover:bg-secondary/35">
                 <td className={TD_CLASS}>
                   {r.name}
+                  {r.currency !== 'SEK' && <span className="ml-2 text-xs text-muted-foreground">{r.currency}</span>}
                   {!r.email && <span className="ml-2 text-xs text-muted-foreground">{t('no_email')}</span>}
                 </td>
                 <td className={cn(TD_CLASS, 'text-right tabular-nums')}>{r.open_count}</td>
                 <td className={cn(TD_CLASS, 'text-right tabular-nums')}>
-                  {r.overdue_count > 0 ? `${r.overdue_count} (${formatCurrency(r.overdue_total)})` : ''}
+                  {r.overdue_count > 0 ? `${r.overdue_count} (${formatCurrency(r.overdue_total, r.currency)})` : ''}
                 </td>
                 <td className={cn(TD_CLASS, 'text-right tabular-nums')}>
                   {r.max_days_overdue > 0 ? r.max_days_overdue : ''}
                 </td>
-                <td className={cn(TD_CLASS, 'text-right tabular-nums')}>{formatCurrency(r.invoices_total)}</td>
+                <td className={cn(TD_CLASS, 'text-right tabular-nums')}>{formatCurrency(r.invoices_total, r.currency)}</td>
                 <td className={cn(TD_CLASS, 'text-right')}>
                   <Button size="sm" variant="outline" onClick={() => setSelected(r)}>
                     {t('review')}
@@ -260,14 +262,14 @@ function ReviewDialog({
   const [confirm, setConfirm] = useState(false)
 
   // One key per (customer, kind, pay-by): a result for another key counts as "loading".
-  const key = `${row.customer_id}|${kind}|${payBy ?? ''}`
+  const key = `${row.customer_id}|${row.currency}|${kind}|${payBy ?? ''}`
   const current = result?.key === key ? result : null
   const preview = current?.preview ?? null
   const error = current?.error ?? null
 
   useEffect(() => {
     let cancelled = false
-    const qs = new URLSearchParams({ customer_id: row.customer_id, kind })
+    const qs = new URLSearchParams({ customer_id: row.customer_id, kind, currency: row.currency })
     if (payBy) qs.set('pay_by', payBy)
     api<Preview>(`/preview?${qs.toString()}`, locale)
       .then((data) => {
@@ -279,10 +281,11 @@ function ReviewDialog({
     return () => {
       cancelled = true
     }
-  }, [row.customer_id, kind, payBy, locale, key])
+  }, [row.customer_id, row.currency, kind, payBy, locale, key])
 
   const pdfHref = `${BASE}/preview-pdf?${new URLSearchParams({
     customer_id: row.customer_id,
+    currency: row.currency,
     kind,
     ...(payBy ? { pay_by: payBy } : {}),
   }).toString()}`
@@ -295,6 +298,7 @@ function ReviewDialog({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           customer_id: row.customer_id,
+          currency: row.currency,
           kind,
           pay_by: preview.pay_by,
           fingerprint: preview.statement.fingerprint,
@@ -315,7 +319,7 @@ function ReviewDialog({
   const totals = preview?.statement.totals
   const feeText =
     preview && totals && totals.fee_total > 0
-      ? t('confirm_fee', { amount: formatCurrency(totals.fee_total) })
+      ? t('confirm_fee', { amount: formatCurrency(totals.fee_total, 'SEK') })
       : t('confirm_no_fee')
 
   return (
@@ -333,8 +337,8 @@ function ReviewDialog({
           {preview && totals && (
             <div className="space-y-4">
               {preview.blocker_message && <AttnLine>{preview.blocker_message}</AttnLine>}
-              {preview.skipped_foreign > 0 && (
-                <AttnLine>{t('skipped_foreign', { count: preview.skipped_foreign })}</AttnLine>
+              {preview.statement.currency !== 'SEK' && totals.fee_total > 0 && (
+                <AttnLine>{t('fee_in_sek', { amount: formatCurrency(totals.fee_total, 'SEK') })}</AttnLine>
               )}
               <table className="w-full border-collapse text-[13px]">
                 <thead>
@@ -353,9 +357,9 @@ function ReviewDialog({
                       <td className={cn(TD_CLASS, 'tabular-nums')}>{formatDate(l.due_date)}</td>
                       <td className={cn(TD_CLASS, 'text-right tabular-nums')}>{l.days_overdue || ''}</td>
                       <td className={cn(TD_CLASS, 'text-right tabular-nums')}>
-                        {l.interest > 0 ? formatCurrency(l.interest) : ''}
+                        {l.interest > 0 ? formatCurrency(l.interest, preview.statement.currency) : ''}
                       </td>
-                      <td className={cn(TD_CLASS, 'text-right tabular-nums')}>{formatCurrency(l.remaining)}</td>
+                      <td className={cn(TD_CLASS, 'text-right tabular-nums')}>{formatCurrency(l.remaining, preview.statement.currency)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -364,13 +368,13 @@ function ReviewDialog({
               <dl className="ml-auto w-72 space-y-1 text-[13px] tabular-nums">
                 {kind === 'reminder' && (
                   <>
-                    <Line label={t('sum_overdue')} value={totals.overdue_total} />
-                    {totals.interest_total > 0 && <Line label={t('sum_interest')} value={totals.interest_total} />}
-                    {totals.fee_total > 0 && <Line label={t('sum_fee')} value={totals.fee_total} />}
-                    {totals.not_due_total > 0 && <Line label={t('sum_not_due')} value={totals.not_due_total} muted />}
+                    <Line label={t('sum_overdue')} value={totals.overdue_total} currency={preview.statement.currency} />
+                    {totals.interest_total > 0 && <Line label={t('sum_interest')} value={totals.interest_total} currency={preview.statement.currency} />}
+                    {totals.fee_total > 0 && <Line label={t('sum_fee')} value={totals.fee_total} currency="SEK" />}
+                    {totals.not_due_total > 0 && <Line label={t('sum_not_due')} value={totals.not_due_total} currency={preview.statement.currency} muted />}
                   </>
                 )}
-                <Line label={kind === 'reminder' ? t('sum_pay_now') : t('sum_pay_all')} value={totals.pay_amount} strong />
+                <Line label={kind === 'reminder' ? t('sum_pay_now') : t('sum_pay_all')} value={totals.pay_amount} currency={preview.statement.currency} strong />
               </dl>
 
               <label className="flex items-center gap-3 text-[13px]">
@@ -406,7 +410,7 @@ function ReviewDialog({
           title={t('confirm_title')}
           description={t('confirm_description', {
             email: preview.customer.email ?? '',
-            amount: formatCurrency(totals.pay_amount),
+            amount: formatCurrency(totals.pay_amount, preview.statement.currency),
             date: formatDate(preview.pay_by),
             fee: feeText,
           })}
@@ -418,11 +422,11 @@ function ReviewDialog({
   )
 }
 
-function Line({ label, value, muted, strong }: { label: string; value: number; muted?: boolean; strong?: boolean }) {
+function Line({ label, value, currency, muted, strong }: { label: string; value: number; currency: string; muted?: boolean; strong?: boolean }) {
   return (
     <div className={cn('flex justify-between gap-4', muted && 'text-muted-foreground', strong && 'border-t border-border pt-2 text-sm')}>
       <dt>{label}</dt>
-      <dd>{formatCurrency(value)}</dd>
+      <dd>{formatCurrency(value, currency)}</dd>
     </div>
   )
 }
@@ -489,7 +493,7 @@ function HistoryTab() {
                 <Badge variant={r.status === 'failed' ? 'destructive' : 'secondary'}>{t(`status_${r.status}`)}</Badge>
               )}
             </td>
-            <td className={cn(TD_CLASS, 'text-right tabular-nums')}>{formatCurrency(r.total_due)}</td>
+            <td className={cn(TD_CLASS, 'text-right tabular-nums')}>{formatCurrency(r.total_due, r.currency)}</td>
             <td className={cn(TD_CLASS, 'space-x-2 text-right')}>
               {r.status === 'sent' && r.fee_amount > 0 && !r.fee_journal_entry_id && (
                 <Button size="sm" variant="outline" onClick={() => void bookFee(r.id)}>

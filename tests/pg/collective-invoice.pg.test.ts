@@ -95,6 +95,27 @@ describe('create_collective_invoice.pg', () => {
     expect(lines.rows).toEqual([{ invoice_number: 'F-1', remaining: 1000 }])
   })
 
+  it('stores the document currency (default SEK) through the currency-aware signature', async () => {
+    const { userId, companyId } = await seedCompany()
+    const customerId = await insertCustomer(companyId, userId)
+    const invoiceId = await insertInvoice(companyId, userId, customerId, 'F-1')
+    const args = callArgs({ companyId, userId, customerId, invoiceId, invoiceNumber: 'F-1' })
+
+    const sek = await getPool().query(CALL_SQL, args)
+    const eur = await getPool().query(`${CALL_SQL.slice(0, -1)}, $17::text)`, [...args, 'EUR'])
+
+    const rows = await getPool().query(
+      `SELECT number, currency FROM public.collective_invoices WHERE company_id = $1 ORDER BY series_seq`,
+      [companyId],
+    )
+    expect(sek.rows[0].number).toBe('SF-0001')
+    expect(eur.rows[0].number).toBe('SF-0002')
+    expect(rows.rows).toEqual([
+      { number: 'SF-0001', currency: 'SEK' },
+      { number: 'SF-0002', currency: 'EUR' },
+    ])
+  })
+
   it('keeps one independent series per company', async () => {
     const a = await seedCompany()
     const b = await seedCompany()

@@ -12,12 +12,13 @@ function inv(id: string, due: string, remaining: number): OpenInvoice {
 function build(
   invoices: OpenInvoice[],
   overrides: Partial<CollectiveInvoiceSettings> = {},
-  extra: { kind?: 'invoice' | 'reminder'; customerType?: string } = {},
+  extra: { kind?: 'invoice' | 'reminder'; customerType?: string; currency?: string } = {},
 ) {
   return buildStatement({
     customerId: 'cust-1',
     customerType: extra.customerType ?? 'swedish_business',
     kind: extra.kind ?? 'reminder',
+    currency: extra.currency,
     invoices,
     asOfDate: AS_OF,
     payBy: '2026-12-13',
@@ -125,6 +126,28 @@ describe('buildStatement: fingerprint', () => {
     expect(build([inv('1', '2026-11-03', 999)]).fingerprint).not.toBe(f)
     expect(build(base, { feeBusiness: 100 }).fingerprint).not.toBe(f)
     expect(build(base, {}, { kind: 'invoice' }).fingerprint).not.toBe(f)
+  })
+})
+
+describe('buildStatement: foreign currency', () => {
+  const base = [inv('1', '2026-11-03', 1000)]
+
+  it('keeps the SEK fee out of the foreign amount to pay', () => {
+    const sek = build(base)
+    const eur = build(base, {}, { currency: 'EUR' })
+    expect(eur.currency).toBe('EUR')
+    expect(eur.totals.fee_total).toBe(sek.totals.fee_total)
+    expect(eur.totals.pay_amount).toBe(sek.totals.pay_amount - sek.totals.fee_total)
+  })
+
+  it('never mixes a currency into another: the fingerprint carries it', () => {
+    expect(build(base, {}, { currency: 'EUR' }).fingerprint).not.toBe(build(base).fingerprint)
+  })
+
+  it('a plain samlingsfaktura in EUR owes the full open amount', () => {
+    const s = build(base, {}, { kind: 'invoice', currency: 'EUR' })
+    expect(s.totals.pay_amount).toBe(1000)
+    expect(s.totals.fee_total).toBe(0)
   })
 })
 
