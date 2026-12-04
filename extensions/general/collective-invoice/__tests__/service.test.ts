@@ -30,8 +30,10 @@ import {
   prepare,
   retryFeeBooking,
   sendDocument,
+  assertSendable,
   sendBulk,
   previewBulk,
+  setOverride,
   BULK_LIMIT,
 } from '../lib/service'
 
@@ -520,5 +522,51 @@ describe('bulk', () => {
     const { ctx } = makeCtx()
     const many = Array.from({ length: BULK_LIMIT + 1 }, () => ({ customerId: 'cust-1', kind: 'reminder' as const }))
     await expect(previewBulk(ctx, many)).rejects.toMatchObject({ code: 'BULK_LIMIT', status: 400 })
+  })
+})
+
+describe('customer overrides', () => {
+  function withOverrides(ctx: { settings: { get: ReturnType<typeof vi.fn> } }, value: unknown) {
+    ctx.settings.get.mockImplementation(async (key: string) => (key === 'customer_overrides' ? value : null))
+  }
+
+  it('excludes a customer from reminders but not from a plain samlingsfaktura', async () => {
+    const { ctx, mock } = makeCtx()
+    withOverrides(ctx, { 'cust-1': { excludeFromReminders: true, feeExempt: false } })
+    queuePrepare(mock, defaultInvoices())
+    const reminder = await prepare(ctx, { customerId: 'cust-1', kind: 'reminder' })
+    expect(() => assertSendable(reminder)).toThrowError(expect.objectContaining({ code: 'CUSTOMER_EXCLUDED' }))
+
+    queuePrepare(mock, defaultInvoices())
+    const invoiceDoc = await prepare(ctx, { customerId: 'cust-1', kind: 'invoice' })
+    expect(() => assertSendable(invoiceDoc)).not.toThrow()
+  })
+
+  it('builds a fee-exempt customer without a fee and leaves the stored settings alone', async () => {
+    const { ctx, mock } = makeCtx()
+    withOverrides(ctx, { 'cust-1': { excludeFromReminders: false, feeExempt: true } })
+    queuePrepare(mock, defaultInvoices())
+    const p = await prepare(ctx, { customerId: 'cust-1', kind: 'reminder' })
+    expect(p.statement.totals.fee_total).toBe(0)
+    expect(p.statement.fee_mode).toBe('none')
+    expect(ctx.settings.set).not.toHaveBeenCalled()
+  })
+
+  it('stores an exception, removes the entry when both flags are off, and 404s for a foreign customer', async () => {
+    const { ctx, mock } = makeCtx()
+    mock.enqueueMany([{ data: customer() }])
+    withOverrides(ctx, {})
+    await setOverride(ctx, 'cust-1', { feeExempt: true })
+    expect(ctx.settings.set).toHaveBeenLastCalledWith('customer_overrides', {
+      'cust-1': { excludeFromReminders: false, feeExempt: true },
+    })
+
+    mock.enqueueMany([{ data: customer() }])
+    withOverrides(ctx, { 'cust-1': { excludeFromReminders: false, feeExempt: true } })
+    await setOverride(ctx, 'cust-1', { feeExempt: false })
+    expect(ctx.settings.set).toHaveBeenLastCalledWith('customer_overrides', {})
+
+    mock.enqueueMany([{ data: null, error: { message: 'none' } }])
+    await expect(setOverride(ctx, 'other', { feeExempt: true })).rejects.toMatchObject({ code: 'CUSTOMER_NOT_FOUND' })
   })
 })

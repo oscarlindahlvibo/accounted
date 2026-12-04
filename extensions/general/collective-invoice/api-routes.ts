@@ -13,6 +13,7 @@ import {
   renderPdf,
   renderStoredPdf,
   retryFeeBooking,
+  setOverride,
   sendDocument,
   assertSendable,
   previewBulk,
@@ -52,6 +53,7 @@ const MESSAGES: Record<string, { sv: string; en: string }> = {
   NO_FEE: { sv: 'Dokumentet har ingen avgift.', en: 'The document carries no fee.' },
   ALREADY_BOOKED: { sv: 'Avgiften är redan bokförd.', en: 'The fee is already booked.' },
   NO_OPEN_PERIOD: { sv: 'Inget öppet räkenskapsår täcker dokumentets datum.', en: 'No open fiscal period covers the document date.' },
+  CUSTOMER_EXCLUDED: { sv: 'Kunden är undantagen från påminnelser.', en: 'The customer is excluded from reminders.' },
   BULK_LIMIT: { sv: 'Högst 25 dokument åt gången.', en: 'At most 25 documents at a time.' },
   VALIDATION_ERROR: { sv: 'Ogiltiga uppgifter.', en: 'Invalid input.' },
 }
@@ -120,6 +122,14 @@ const BulkSendBody = z.object({
   pay_by: IsoDate.optional(),
 })
 
+const OverrideBody = z
+  .object({
+    customer_id: z.string().uuid(),
+    excludeFromReminders: z.boolean().optional(),
+    feeExempt: z.boolean().optional(),
+  })
+  .strict()
+
 const SendBody = z.object({
   customer_id: z.string().uuid(),
   kind: KindSchema,
@@ -175,6 +185,13 @@ export const collectiveInvoiceApiRoutes: ApiRouteDefinition[] = [
     return NextResponse.json({ data: merged })
   }),
 
+  route('PUT', '/customer-override', { write: true }, async (req, ctx) => {
+    const parsed = OverrideBody.safeParse(await req.json().catch(() => null))
+    if (!parsed.success) return validationError(parsed.error)
+    const { customer_id, ...patch } = parsed.data
+    return NextResponse.json({ data: await setOverride(ctx, customer_id, patch) })
+  }),
+
   route('GET', '/overview', {}, async (_req, ctx) => {
     return NextResponse.json({ data: await getOverview(ctx) })
   }),
@@ -206,6 +223,7 @@ export const collectiveInvoiceApiRoutes: ApiRouteDefinition[] = [
         },
         pay_by: prepared.payBy,
         currency: prepared.currency,
+        override: prepared.override,
         blocker,
         blocker_message: blocker ? (MESSAGES[blocker]?.sv ?? null) : null,
       },

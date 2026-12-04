@@ -12,6 +12,7 @@ const loadSettings = vi.fn()
 const renderPdf = vi.fn()
 const sendBulk = vi.fn()
 const previewBulk = vi.fn()
+const setOverride = vi.fn()
 
 vi.mock('@/lib/auth/require-write', () => ({
   requireWritePermission: (...args: unknown[]) => requireWritePermission(...args),
@@ -31,6 +32,7 @@ vi.mock('../lib/service', async () => {
     renderPdf: (...a: unknown[]) => renderPdf(...a),
     sendBulk: (...a: unknown[]) => sendBulk(...a),
     previewBulk: (...a: unknown[]) => previewBulk(...a),
+    setOverride: (...a: unknown[]) => setOverride(...a),
   }
 })
 
@@ -95,6 +97,7 @@ describe('auth and permissions', () => {
       ['PUT', '/settings', { feeMode: 'none' }],
       ['POST', '/send', { customer_id: UUID }],
       ['POST', '/bulk-send', { items: [] }],
+      ['PUT', '/customer-override', { customer_id: UUID }],
       ['POST', '/:id/book-fee', undefined],
     ]
     for (const [m, p, b] of bodies) {
@@ -103,6 +106,7 @@ describe('auth and permissions', () => {
     }
     expect(sendDocument).not.toHaveBeenCalled()
     expect(sendBulk).not.toHaveBeenCalled()
+    expect(setOverride).not.toHaveBeenCalled()
     expect(retryFeeBooking).not.toHaveBeenCalled()
   })
 
@@ -304,5 +308,24 @@ describe('bulk routes', () => {
     const items = Array.from({ length: 26 }, () => item)
     const res = await find('POST', '/bulk-preview').handler(req('POST', '/bulk-preview', { items }), ctx())
     expect(res.status).toBe(400)
+  })
+})
+
+describe('customer-override route', () => {
+  it('saves a patch for one customer and rejects unknown fields', async () => {
+    setOverride.mockResolvedValue({ excludeFromReminders: true, feeExempt: false })
+    const ok = await find('PUT', '/customer-override').handler(
+      req('PUT', '/customer-override', { customer_id: UUID, excludeFromReminders: true }),
+      ctx(),
+    )
+    expect(ok.status).toBe(200)
+    expect(setOverride.mock.calls[0][1]).toBe(UUID)
+    expect(setOverride.mock.calls[0][2]).toEqual({ excludeFromReminders: true })
+
+    const bad = await find('PUT', '/customer-override').handler(
+      req('PUT', '/customer-override', { customer_id: UUID, rogue: 1 }),
+      ctx(),
+    )
+    expect(bad.status).toBe(400)
   })
 })

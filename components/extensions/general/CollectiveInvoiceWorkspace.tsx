@@ -54,6 +54,8 @@ interface OverviewRow {
   invoices_total: number
   overdue_total: number
   max_days_overdue: number
+  excluded_from_reminders: boolean
+  fee_exempt: boolean
 }
 
 interface StatementLine {
@@ -85,6 +87,7 @@ interface Preview {
   }
   customer: { id: string; name: string; email: string | null }
   pay_by: string
+  override: { excludeFromReminders: boolean; feeExempt: boolean }
   blocker: string | null
   blocker_message: string | null
 }
@@ -240,12 +243,16 @@ function OverviewTab() {
                   <Checkbox
                     aria-label={t('bulk_select_row', { name: r.name })}
                     checked={checked.has(rowKey(r))}
+                    disabled={kind === 'reminder' && r.excluded_from_reminders}
                     onCheckedChange={() => toggle(r)}
                   />
                 </td>
                 <td className={TD_CLASS}>
                   {r.name}
                   {r.currency !== 'SEK' && <span className="ml-2 text-xs text-muted-foreground">{r.currency}</span>}
+                  {kind === 'reminder' && r.excluded_from_reminders && (
+                    <Badge variant="outline" className="ml-2">{t('excluded_chip')}</Badge>
+                  )}
                   {!r.email && <span className="ml-2 text-xs text-muted-foreground">{t('no_email')}</span>}
                 </td>
                 <td className={cn(TD_CLASS, 'text-right tabular-nums')}>{r.open_count}</td>
@@ -282,7 +289,10 @@ function OverviewTab() {
         <ReviewDialog
           row={selected}
           kind={kind}
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            setSelected(null)
+            setReloadKey((k) => k + 1) // the review dialog may have changed this customer's exceptions
+          }}
           onSent={() => {
             setSelected(null)
             setReloadKey((k) => k + 1)
@@ -302,6 +312,7 @@ interface BulkPreviewItem {
   pay_amount: number
   fee_total: number
   fingerprint: string
+  pay_by: string
   blocker: string | null
   blocker_message: string | null
 }
@@ -329,6 +340,7 @@ function BulkDialog({
   const [confirm, setConfirm] = useState(false)
   const [sending, setSending] = useState(false)
   const [results, setResults] = useState<BulkResult[] | null>(null)
+  const [payBy, setPayBy] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     let cancelled = false
@@ -337,6 +349,7 @@ function BulkDialog({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         items: rows.map((r) => ({ customer_id: r.customer_id, currency: r.currency, kind })),
+        ...(payBy ? { pay_by: payBy } : {}),
       }),
     })
       .then((data) => !cancelled && setItems(data))
@@ -344,7 +357,7 @@ function BulkDialog({
     return () => {
       cancelled = true
     }
-  }, [rows, kind, locale])
+  }, [rows, kind, locale, payBy])
 
   const sendable = (items ?? []).filter((i) => !i.blocker)
   const nameOf = (id: string, currency: string) =>
@@ -364,6 +377,7 @@ function BulkDialog({
             fingerprint: i.fingerprint,
             expected_pay_amount: i.pay_amount,
           })),
+          ...(payBy ? { pay_by: payBy } : {}),
         }),
       })
       setResults(data)
@@ -414,6 +428,18 @@ function BulkDialog({
                 ))}
               </tbody>
             </table>
+          )}
+
+          {items && !results && (
+            <label className="flex items-center gap-3 text-[13px]">
+              <span className="text-muted-foreground">{t('pay_by')}</span>
+              <Input
+                type="date"
+                className="h-8 w-44"
+                value={payBy ?? items.find((i) => i.pay_by)?.pay_by ?? ''}
+                onChange={(e) => e.target.value && setPayBy(e.target.value)}
+              />
+            </label>
           )}
 
           {results && (
@@ -478,9 +504,10 @@ function ReviewDialog({
   const [payBy, setPayBy] = useState<string | undefined>(undefined)
   const [result, setResult] = useState<{ key: string; preview?: Preview; error?: string } | null>(null)
   const [confirm, setConfirm] = useState(false)
+  const [version, setVersion] = useState(0)
 
   // One key per (customer, kind, pay-by): a result for another key counts as "loading".
-  const key = `${row.customer_id}|${row.currency}|${kind}|${payBy ?? ''}`
+  const key = `${row.customer_id}|${row.currency}|${kind}|${payBy ?? ''}|${version}`
   const current = result?.key === key ? result : null
   const preview = current?.preview ?? null
   const error = current?.error ?? null
@@ -507,6 +534,19 @@ function ReviewDialog({
     kind,
     ...(payBy ? { pay_by: payBy } : {}),
   }).toString()}`
+
+  async function saveOverride(patch: { excludeFromReminders?: boolean; feeExempt?: boolean }) {
+    try {
+      await api('/customer-override', locale, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customer_id: row.customer_id, ...patch }),
+      })
+      setVersion((v) => v + 1)
+    } catch (err) {
+      toast({ title: t('save_failed'), description: (err as Error).message, variant: 'destructive' })
+    }
+  }
 
   async function send() {
     if (!preview) return
@@ -594,6 +634,25 @@ function ReviewDialog({
                 )}
                 <Line label={kind === 'reminder' ? t('sum_pay_now') : t('sum_pay_all')} value={totals.pay_amount} currency={preview.statement.currency} strong />
               </dl>
+
+              {kind === 'reminder' && (
+                <div className="space-y-2 text-[13px]">
+                  <label className="flex items-center justify-between gap-4">
+                    <span>{t('override_exclude')}</span>
+                    <Switch
+                      checked={preview.override.excludeFromReminders}
+                      onCheckedChange={(v) => void saveOverride({ excludeFromReminders: v })}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-4">
+                    <span>{t('override_fee_exempt')}</span>
+                    <Switch
+                      checked={preview.override.feeExempt}
+                      onCheckedChange={(v) => void saveOverride({ feeExempt: v })}
+                    />
+                  </label>
+                </div>
+              )}
 
               <label className="flex items-center gap-3 text-[13px]">
                 <span className="text-muted-foreground">{t('pay_by')}</span>

@@ -24,6 +24,7 @@ import { CollectiveInvoicePDF } from './pdf'
 import { normalizeSettings } from './settings'
 import type {
   CollectiveInvoiceSettings,
+  CustomerOverride,
   DocumentKind,
   OpenInvoice,
   Statement,
@@ -65,6 +66,28 @@ async function loadCompany(ctx: Ctx): Promise<CompanySettings> {
     .single()
   if (error || !data) throw new CollectiveError('COMPANY_SETTINGS_NOT_FOUND', 'Company settings not found', 404)
   return data as CompanySettings
+}
+
+const OVERRIDES_KEY = 'customer_overrides'
+const NO_OVERRIDE: CustomerOverride = { excludeFromReminders: false, feeExempt: false }
+
+export async function loadOverrides(ctx: Ctx): Promise<Record<string, CustomerOverride>> {
+  return (await ctx.settings.get<Record<string, CustomerOverride>>(OVERRIDES_KEY)) ?? {}
+}
+
+/** Set a customer's exceptions; an entry with both flags off is removed so the store stays small. */
+export async function setOverride(
+  ctx: Ctx,
+  customerId: string,
+  patch: Partial<CustomerOverride>,
+): Promise<CustomerOverride> {
+  await loadCustomer(ctx, customerId) // 404 for a customer of another company
+  const all = await loadOverrides(ctx)
+  const next: CustomerOverride = { ...NO_OVERRIDE, ...(all[customerId] ?? {}), ...patch }
+  const { [customerId]: _old, ...rest } = all
+  void _old
+  await ctx.settings.set(OVERRIDES_KEY, next.excludeFromReminders || next.feeExempt ? { ...rest, [customerId]: next } : rest)
+  return next
 }
 
 async function loadCustomer(ctx: Ctx, customerId: string): Promise<Customer> {
@@ -147,12 +170,15 @@ export interface OverviewRow {
   invoices_total: number
   overdue_total: number
   max_days_overdue: number
+  excluded_from_reminders: boolean
+  fee_exempt: boolean
 }
 
 /** Every customer with open invoices, worst overdue first. */
 export async function getOverview(ctx: Ctx): Promise<OverviewRow[]> {
   const company = await loadCompany(ctx)
   const { rows } = await loadOpenInvoices(ctx, company)
+  const overrides = await loadOverrides(ctx)
   const asOf = today()
 
   // One overview row per (customer, currency): that is one document.
@@ -192,6 +218,8 @@ export async function getOverview(ctx: Ctx): Promise<OverviewRow[]> {
           (m, i) => Math.max(m, Math.floor((Date.parse(asOf) - Date.parse(i.due_date)) / 86_400_000)),
           0,
         ),
+        excluded_from_reminders: overrides[c.id]?.excludeFromReminders ?? false,
+        fee_exempt: overrides[c.id]?.feeExempt ?? false,
       })
     }
   }
@@ -215,6 +243,7 @@ export interface Prepared {
   settings: CollectiveInvoiceSettings
   payBy: string
   currency: string
+  override: CustomerOverride
 }
 
 export function resolvePayBy(input: string | undefined, settings: CollectiveInvoiceSettings): string {
@@ -229,11 +258,15 @@ export function resolvePayBy(input: string | undefined, settings: CollectiveInvo
 
 /** Recompute the statement from live data. Used by both preview and send so they can never disagree. */
 export async function prepare(ctx: Ctx, input: PrepareInput): Promise<Prepared> {
-  const [settings, company, customer] = await Promise.all([
+  const [baseSettings, company, customer, overrides] = await Promise.all([
     loadSettings(ctx),
     loadCompany(ctx),
     loadCustomer(ctx, input.customerId),
+    loadOverrides(ctx),
   ])
+  const override = { ...NO_OVERRIDE, ...(overrides[input.customerId] ?? {}) }
+  // A fee-exempt customer is simply built without a fee; the stored settings stay untouched.
+  const settings = override.feeExempt ? { ...baseSettings, feeMode: 'none' as const } : baseSettings
   const payBy = resolvePayBy(input.payBy, settings)
   const currency = (input.currency ?? 'SEK').toUpperCase()
   const { rows } = await loadOpenInvoices(ctx, company, customer.id, currency)
@@ -249,7 +282,7 @@ export async function prepare(ctx: Ctx, input: PrepareInput): Promise<Prepared> 
     settings,
     interestRateOverride: company.reminder_interest_rate_override ?? null,
   })
-  return { statement, customer, company, settings, payBy, currency }
+  return { statement, customer, company, settings, payBy, currency, override }
 }
 
 export async function renderPdf(args: {
@@ -288,6 +321,9 @@ export function assertSendable(p: Prepared): void {
   }
   if (statement.kind === 'reminder' && statement.totals.overdue_count === 0) {
     throw new CollectiveError('NO_OVERDUE', 'No overdue invoices: nothing to remind about', 400)
+  }
+  if (statement.kind === 'reminder' && p.override?.excludeFromReminders) {
+    throw new CollectiveError('CUSTOMER_EXCLUDED', 'This customer is excluded from reminders', 400)
   }
   if (!customer.email) {
     throw new CollectiveError('CUSTOMER_EMAIL_MISSING', 'Customer has no e-mail address', 400)

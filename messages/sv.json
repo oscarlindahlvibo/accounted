@@ -8446,6 +8446,10 @@
     "bulk_confirm_description": "{count} dokument skickas ett i taget, var och en med eget nummer. Dokument där fakturorna ändrats sedan förhandsgranskningen hoppas över och kan skickas om efteråt.",
     "bulk_done_title": "Utskicket är klart",
     "bulk_result_summary": "{ok} av {total} dokument skickades.",
-    "bulk_close": "Stäng"
+    "bulk_close": "Stäng",
+    "save_failed": "Det gick inte att spara.",
+    "excluded_chip": "Undantagen",
+    "override_exclude": "Skicka aldrig samlingspåminnelse till den här kunden",
+    "override_fee_exempt": "Ta aldrig ut påminnelseavgift av den här kunden"
   }
 }

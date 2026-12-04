@@ -20,6 +20,14 @@ export interface CollectiveInvoiceSettings {
   message: string
 }
 
+/** Per-customer exceptions kept next to the settings; absent means no exception. */
+export interface CustomerOverride {
+  /** Never send a collective reminder to this customer (a samlingsfaktura is still fine). */
+  excludeFromReminders: boolean
+  /** Never charge the reminder fee to this customer. */
+  feeExempt: boolean
+}
+
 /** One open customer invoice, already reduced to what the document needs. */
 export interface OpenInvoice {
   id: string

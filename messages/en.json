@@ -8446,6 +8446,10 @@
     "bulk_confirm_description": "{count} documents are sent one at a time, each with its own number. A document whose invoices changed since the preview is skipped and can be sent again afterwards.",
     "bulk_done_title": "Sending finished",
     "bulk_result_summary": "{ok} of {total} documents were sent.",
-    "bulk_close": "Close"
+    "bulk_close": "Close",
+    "save_failed": "Could not save.",
+    "excluded_chip": "Excluded",
+    "override_exclude": "Never send a collective reminder to this customer",
+    "override_fee_exempt": "Never charge a reminder fee to this customer"
   }
 }
