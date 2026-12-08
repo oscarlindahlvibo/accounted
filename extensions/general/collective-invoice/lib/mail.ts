@@ -1,4 +1,5 @@
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatDate } from '@/lib/utils'
+import { money } from './format'
 import type { Statement } from '../types'
 
 export interface CollectiveMailInput {
@@ -80,12 +81,12 @@ function paragraphs(input: CollectiveMailInput): string[] {
   } else {
     out.push(c.introInvoice(statement.lines.length))
   }
-  out.push(c.payLine(formatCurrency(statement.totals.pay_amount, statement.currency), formatDate(input.payBy)))
+  out.push(c.payLine(money(statement.totals.pay_amount, statement.currency), formatDate(input.payBy)))
   if (statement.currency !== 'SEK' && statement.totals.fee_total > 0) {
-    out.push(c.feeSek(formatCurrency(statement.totals.fee_total, 'SEK')))
+    out.push(c.feeSek(money(statement.totals.fee_total, 'SEK')))
   }
   if (statement.kind === 'reminder' && statement.totals.not_due_total > 0) {
-    out.push(c.notDue(formatCurrency(statement.totals.not_due_total, statement.currency)))
+    out.push(c.notDue(money(statement.totals.not_due_total, statement.currency)))
   }
   out.push(c.reference(input.number))
   if (input.message.trim()) out.push(input.message.trim())

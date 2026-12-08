@@ -1,6 +1,7 @@
 import React from 'react'
 import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatDate } from '@/lib/utils'
+import { money } from './format'
 import type { CompanySettings, Customer, InvoicePaymentAccount } from '@/types'
 import type { Statement } from '../types'
 
@@ -131,7 +132,7 @@ const styles = StyleSheet.create({
   note: { fontSize: 8, color: '#666666', marginBottom: 8 },
   message: { marginBottom: 10 },
   footer: { position: 'absolute', bottom: 26, left: 40, right: 40, fontSize: 7.5, color: '#666666', textAlign: 'center' },
-  watermark: { position: 'absolute', top: 340, left: 110, fontSize: 64, color: '#eeeeee', transform: 'rotate(-30deg)' },
+  watermark: { position: 'absolute', top: 360, left: 40, width: 480, textAlign: 'center', fontSize: 48, color: '#eeeeee', transform: 'rotate(-30deg)' },
 })
 
 export interface CollectivePdfProps {
@@ -161,6 +162,9 @@ export function CollectiveInvoicePDF(props: CollectivePdfProps) {
   const isReminder = statement.kind === 'reminder'
   const totals = statement.totals
   const companyName = company.company_name ?? ''
+  const showInterest = totals.interest_total > 0
+  // Without the interest column the amount column takes its width, so it still ends at the right edge.
+  const amountWidth = showInterest ? {} : { width: '34%' as const }
   const feeLabel = statement.fee_mode === 'per_invoice' ? t.feePerInvoice : t.fee
 
   return (
@@ -231,8 +235,8 @@ export function CollectiveInvoicePDF(props: CollectivePdfProps) {
             <Text style={[styles.th, styles.cDate]}>{t.invoiceDate}</Text>
             <Text style={[styles.th, styles.cDue]}>{t.dueDate}</Text>
             <Text style={[styles.th, styles.cDays]}>{t.daysOverdue}</Text>
-            <Text style={[styles.th, styles.cInterest]}>{t.interest}</Text>
-            <Text style={[styles.th, styles.cAmount]}>{t.remaining}</Text>
+            {showInterest ? <Text style={[styles.th, styles.cInterest]}>{t.interest}</Text> : null}
+            <Text style={[styles.th, styles.cAmount, amountWidth]}>{t.remaining}</Text>
           </View>
           {statement.lines.map((line) => (
             <View key={line.invoice_id} style={styles.tr} wrap={false}>
@@ -240,8 +244,10 @@ export function CollectiveInvoicePDF(props: CollectivePdfProps) {
               <Text style={styles.cDate}>{line.invoice_date ? formatDate(line.invoice_date) : ''}</Text>
               <Text style={styles.cDue}>{formatDate(line.due_date)}</Text>
               <Text style={styles.cDays}>{line.days_overdue > 0 ? String(line.days_overdue) : ''}</Text>
-              <Text style={styles.cInterest}>{line.interest > 0 ? formatCurrency(line.interest, statement.currency) : ''}</Text>
-              <Text style={styles.cAmount}>{formatCurrency(line.remaining, statement.currency)}</Text>
+              {showInterest ? (
+                <Text style={styles.cInterest}>{line.interest > 0 ? money(line.interest, statement.currency) : ''}</Text>
+              ) : null}
+              <Text style={[styles.cAmount, amountWidth]}>{money(line.remaining, statement.currency)}</Text>
             </View>
           ))}
         </View>
@@ -251,41 +257,41 @@ export function CollectiveInvoicePDF(props: CollectivePdfProps) {
             <>
               <View style={styles.totalRow}>
                 <Text>{t.overdue}</Text>
-                <Text>{formatCurrency(totals.overdue_total, statement.currency)}</Text>
+                <Text>{money(totals.overdue_total, statement.currency)}</Text>
               </View>
               {totals.interest_total > 0 ? (
                 <View style={styles.totalRow}>
                   <Text>{t.interestTotal}</Text>
-                  <Text>{formatCurrency(totals.interest_total, statement.currency)}</Text>
+                  <Text>{money(totals.interest_total, statement.currency)}</Text>
                 </View>
               ) : null}
               {totals.fee_total > 0 && statement.currency === 'SEK' ? (
                 <View style={styles.totalRow}>
                   <Text>{feeLabel}</Text>
-                  <Text>{formatCurrency(totals.fee_total, 'SEK')}</Text>
+                  <Text>{money(totals.fee_total, 'SEK')}</Text>
                 </View>
               ) : null}
               {totals.not_due_total > 0 ? (
                 <View style={styles.totalRow}>
                   <Text style={styles.muted}>{t.notDue}</Text>
-                  <Text style={styles.muted}>{formatCurrency(totals.not_due_total, statement.currency)}</Text>
+                  <Text style={styles.muted}>{money(totals.not_due_total, statement.currency)}</Text>
                 </View>
               ) : null}
             </>
           ) : (
             <View style={styles.totalRow}>
               <Text>{t.allOpen}</Text>
-              <Text>{formatCurrency(totals.invoices_total, statement.currency)}</Text>
+              <Text>{money(totals.invoices_total, statement.currency)}</Text>
             </View>
           )}
           <View style={styles.grand}>
             <Text>{isReminder ? t.payNow : t.payAll}</Text>
-            <Text>{formatCurrency(totals.pay_amount, statement.currency)}</Text>
+            <Text>{money(totals.pay_amount, statement.currency)}</Text>
           </View>
           {statement.currency !== 'SEK' && totals.fee_total > 0 ? (
             <View style={styles.totalRow}>
               <Text>{t.feeSekExtra}</Text>
-              <Text>{formatCurrency(totals.fee_total, 'SEK')}</Text>
+              <Text>{money(totals.fee_total, 'SEK')}</Text>
             </View>
           ) : null}
         </View>
