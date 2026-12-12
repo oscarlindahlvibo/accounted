@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { createClient, McpError } from './lib/mcp.mjs'
-import { loadOpenInvoices, loadCustomers, loadCompany, bookFee, attachPdf } from './lib/accounted.mjs'
+import { loadOpenInvoices, loadCustomers, attachCustomers, loadCompany, bookFee, attachPdf } from './lib/accounted.mjs'
 import { buildStatement } from './lib/statement.mjs'
 import { renderPdf } from './lib/pdf.mjs'
 import { createStore } from './lib/store.mjs'
@@ -27,13 +27,14 @@ export function createApp({ dataDir, fetchImpl = fetch } = {}) {
   }
 
   async function groups() {
-    const [invoices, customers] = await Promise.all([loadOpenInvoices(client), loadCustomers(client)])
+    const [raw, customers] = await Promise.all([loadOpenInvoices(client), loadCustomers(client)])
+    const { invoices, skipped } = attachCustomers(raw, customers)
     const map = new Map()
     for (const inv of invoices) {
       const key = `${inv.customerId}|${inv.currency}`
       map.set(key, [...(map.get(key) ?? []), inv])
     }
-    return { map, customers }
+    return { map, customers, skipped }
   }
 
   async function prepare({ customerId, currency = 'SEK', kind = 'reminder', payBy }) {
@@ -95,9 +96,9 @@ export function createApp({ dataDir, fetchImpl = fetch } = {}) {
 
     'GET /api/overview': async () => {
       requireClient()
-      const { map, customers } = await groups()
+      const { map, customers, skipped } = await groups()
       const asOf = today()
-      return [...map.entries()].map(([key, list]) => {
+      const rows = [...map.entries()].map(([key, list]) => {
         const [customerId, currency] = key.split('|')
         const c = customers.get(customerId)
         const overdue = list.filter((i) => i.dueDate < asOf)
@@ -108,6 +109,7 @@ export function createApp({ dataDir, fetchImpl = fetch } = {}) {
           overdueTotal: ore(overdue.reduce((a, i) => a + i.remaining, 0)),
         }
       }).sort((a, b) => b.overdue - a.overdue || b.total - a.total)
+      return { rows, skipped }
     },
 
     'POST /api/preview': async (body) => {

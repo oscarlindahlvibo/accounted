@@ -12,9 +12,9 @@ export function startFakeAccounted({ rejectKey = false } = {}) {
   const inv = (id, dueIn, remaining, over = {}) => ({
     id, invoice_number: `F-${id}`, invoice_date: addDays(today(), -60), due_date: addDays(today(), dueIn),
     status: dueIn < 0 ? 'overdue' : 'sent', currency: 'SEK', total: remaining, remaining_amount: remaining,
-    paid_amount: 0, customer_id: 'c1', ...over,
+    paid_amount: 0, customer_name: 'Kund AB', ...over,
   })
-  const invoices = [inv('1', -30, 1000), inv('2', -10, 500.5), inv('3', 15, 200), inv('4', -5, 90, { customer_id: 'c2', currency: 'EUR' })]
+  const invoices = [inv('1', -30, 1000), inv('2', -10, 500.5), inv('3', 15, 200), inv('4', -5, 90, { customer_name: 'Nordic OY', currency: 'EUR' })]
   const customers = [
     { id: 'c1', name: 'Kund AB', email: 'kund@example.test', customer_type: 'swedish_business', language: 'sv' },
     { id: 'c2', name: 'Nordic OY', email: 'ap@nordic.test', customer_type: 'eu_business', language: 'en' },

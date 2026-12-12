@@ -94,13 +94,15 @@ async function render() {
 async function renderOverview() {
   const el = $('#overview')
   el.innerHTML = '<p class="muted">Hämtar öppna fakturor...</p>'
-  try { rows = await api('/api/overview') } catch (e) { el.innerHTML = `<p class="err">${esc(e.message)}</p>`; return }
+  let skipped = []
+  try { ({ rows, skipped } = await api('/api/overview')) } catch (e) { el.innerHTML = `<p class="err">${esc(e.message)}</p>`; return }
   const list = rows.filter((r) => (kind === 'reminder' ? r.overdue > 0 : r.open > 0))
   el.innerHTML = `
     <div class="actions" style="justify-content:flex-start;margin:0 0 16px">
       <button class="pill ${kind === 'reminder' ? 'primary' : ''}" data-k="reminder">Samlingspåminnelse</button>
       <button class="pill ${kind === 'invoice' ? 'primary' : ''}" data-k="invoice">Samlingsfaktura</button>
     </div>
+    ${skipped.length ? `<p class="attn">${skipped.length} kund(er) kunde inte kopplas till en kund i Accounted och är utelämnade: ${skipped.map((x) => `${esc(x.name)} (${esc(x.reason)})`).join(', ')}.</p>` : ''}
     ${list.length === 0 ? '<p class="muted">Inga kunder att visa.</p>' : `<table><thead><tr><th>Kund</th><th class="r">Öppna</th><th class="r">Förfallna</th><th class="r">Totalt öppet</th><th></th></tr></thead><tbody>${list.map((r, i) => `
       <tr><td>${esc(r.name)}${r.currency !== 'SEK' ? `<span class="chip">${r.currency}</span>` : ''}${r.email ? '' : '<span class="chip">saknar e-post</span>'}</td>
       <td class="r">${r.open}</td><td class="r">${r.overdue ? `${r.overdue} (${money(r.overdueTotal, r.currency)})` : ''}</td><td class="r">${money(r.total, r.currency)}</td>

@@ -50,12 +50,12 @@ export function createDemoClient() {
   const d = (n) => addDays(today(), n)
   const inv = (id, customer, dueIn, amount, over = {}) => ({
     id, invoice_number: `F-${id}`, invoice_date: d(dueIn - 30), due_date: d(dueIn), status: dueIn < 0 ? 'overdue' : 'sent',
-    currency: 'SEK', total: amount, remaining_amount: amount, paid_amount: 0, customer_id: customer, ...over,
+    currency: 'SEK', total: amount, remaining_amount: amount, paid_amount: 0, customer_name: customer, ...over,
   })
   const invoices = [
-    inv('1001', 'demo-1', -45, 12500), inv('1007', 'demo-1', -20, 3400.5), inv('1012', 'demo-1', -3, 980), inv('1019', 'demo-1', 14, 2100),
-    inv('1003', 'demo-2', -30, 450), inv('1010', 'demo-2', -8, 275.5),
-    inv('1015', 'demo-3', -12, 1800, { currency: 'EUR' }), inv('1016', 'demo-3', -2, 640, { currency: 'EUR' }),
+    inv('1001', 'Byggnads Nord AB', -45, 12500), inv('1007', 'Byggnads Nord AB', -20, 3400.5), inv('1012', 'Byggnads Nord AB', -3, 980), inv('1019', 'Byggnads Nord AB', 14, 2100),
+    inv('1003', 'Anna Andersson', -30, 450), inv('1010', 'Anna Andersson', -8, 275.5),
+    inv('1015', 'Nordic Trading OY', -12, 1800, { currency: 'EUR' }), inv('1016', 'Nordic Trading OY', -2, 640, { currency: 'EUR' }),
   ]
   const customers = [
     { id: 'demo-1', name: 'Byggnads Nord AB', email: 'ekonomi@byggnord.example', customer_type: 'swedish_business', language: 'sv', address_line1: 'Storgatan 5', postal_code: '903 25', city: 'Umeå', org_number: '556111-2222' },

@@ -26,11 +26,35 @@ export async function loadOpenInvoices(client) {
         dueDate: r.due_date,
         remaining: ore(remaining),
         currency: r.currency || 'SEK',
-        customerId: r.customer_id,
+        customerId: r.customer_id ?? null, // the list tool returns only customer_name; the app matches on name
         customerName: r.customer?.name ?? r.customer_name ?? null,
       }
     })
-    .filter((r) => r.remaining > 0 && r.customerId)
+    .filter((r) => r.remaining > 0)
+}
+
+const normName = (n) => String(n ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
+
+/**
+ * Give every invoice a customer id. Accounted's invoice list carries only customer_name, so
+ * match on the normalised name. A name shared by several customers, or one that matches none,
+ * is not guessed: those invoices come back in `skipped` so the user can handle them in Accounted.
+ */
+export function attachCustomers(invoices, customers) {
+  const byName = new Map()
+  for (const c of customers.values()) byName.set(normName(c.name), [...(byName.get(normName(c.name)) ?? []), c.id])
+  const matched = []
+  const skipped = new Map()
+  for (const inv of invoices) {
+    let id = inv.customerId
+    if (!id) {
+      const ids = byName.get(normName(inv.customerName)) ?? []
+      if (ids.length === 1) id = ids[0]
+      else skipped.set(inv.customerName ?? '(utan namn)', ids.length > 1 ? 'flera kunder med samma namn' : 'hittar ingen kund')
+    }
+    if (id) matched.push({ ...inv, customerId: id })
+  }
+  return { invoices: matched, skipped: [...skipped].map(([name, reason]) => ({ name, reason })) }
 }
 
 export async function loadCustomers(client) {

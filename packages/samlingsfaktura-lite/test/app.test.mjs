@@ -32,7 +32,7 @@ test('connect, overview groups per customer and currency', async () => {
   assert.equal(c.status, 200)
   assert.equal(c.json.data.company.name, 'Mitt Bolag AB')
   const o = await app.api('/api/overview')
-  const keys = o.json.data.map((r) => `${r.name}|${r.currency}|${r.open}|${r.overdue}`)
+  const keys = o.json.data.rows.map((r) => `${r.name}|${r.currency}|${r.open}|${r.overdue}`)
   assert.deepEqual(keys.sort(), ['Kund AB|SEK|3|2', 'Nordic OY|EUR|1|1'].sort())
 })
 

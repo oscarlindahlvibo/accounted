@@ -43,7 +43,7 @@ test('demo mode: full flow without an API key, real data dir untouched', async (
     assert.equal((await api('/api/overview')).res.status, 401)
     assert.equal((await api('/api/connect-demo', {})).json.data.demo, true)
     assert.equal((await api('/api/state')).json.data.demo, true)
-    const ov = (await api('/api/overview')).json.data
+    const ov = (await api('/api/overview')).json.data.rows
     assert.equal(ov.length, 3)
     const nord = ov.find((r) => r.name === 'Byggnads Nord AB')
     const p = (await api('/api/preview', { customerId: nord.customerId, currency: 'SEK', kind: 'reminder' })).json.data
@@ -55,4 +55,18 @@ test('demo mode: full flow without an API key, real data dir untouched', async (
     assert.equal(b.warning, null)
     assert.equal(existsSync(join(dir, 'data.json')), false, 'demo must not write to the real store')
   } finally { close() }
+})
+
+import { attachCustomers } from '../lib/accounted.mjs'
+
+test('invoices without customer_id are matched on a normalised name; ambiguous or unknown names are skipped', () => {
+  const customers = new Map([
+    ['a', { id: 'a', name: ' Nadja  Svarts' }],
+    ['b', { id: 'b', name: 'Dubbel AB' }],
+    ['c', { id: 'c', name: 'dubbel ab' }],
+  ])
+  const mk = (customerName) => ({ number: 'F', customerId: null, customerName, remaining: 1 })
+  const r = attachCustomers([mk('Nadja Svarts'), mk('Dubbel AB'), mk('Okänd AB')], customers)
+  assert.deepEqual(r.invoices.map((i) => i.customerId), ['a'])
+  assert.deepEqual(r.skipped.map((x) => x.name).sort(), ['Dubbel AB', 'Okänd AB'])
 })
