@@ -38,7 +38,7 @@ export function createStore(dir) {
       d.nextSeq = seq + 1
       const row = { ...doc, id: `d${seq}`, seq, number, createdAt: new Date().toISOString(), feeBooked: false }
       d.documents.unshift(row)
-      writeFileSync(join(dir, 'pdfs', `${number}.pdf`), render(number))
+      writeFileSync(join(dir, 'pdfs', `${number}.pdf`), render(number, seq))
       write(d)
       return row
     },

@@ -43,3 +43,17 @@ The app was built against the tool descriptions of Accounted's MCP server and te
 ```bash
 npm test
 ```
+
+
+## Try it without an account (demo mode)
+
+Run `npm start`, open the page and press "Prova demoläge". The app then uses built-in sample
+customers and invoices, nothing leaves your computer and nothing is written to your real data
+folder. Preview, create a document, open the PDF and try "Bokför avgift" (simulated).
+
+## OCR reference
+
+When "Skriv ut OCR-referens" is on (default), each document carries an OCR reference built
+from its own sequence number: five digits, a length digit and a mod 10 (Luhn) check digit.
+It is unique per document. It only helps if your bank or Bankgiro handles OCR payments; turn
+it off in settings otherwise. This is not a full payment slip line and there is no bank app QR code.

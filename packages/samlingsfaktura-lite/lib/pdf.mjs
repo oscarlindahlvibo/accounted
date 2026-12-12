@@ -85,7 +85,7 @@ const TEXT = {
  * customer: { name, address, postalCode, city, orgNumber, language }
  * statement: from buildStatement. Returns a Buffer with the PDF.
  */
-export function renderPdf({ number, statement, customer, company, issueDate, message = '', preview = false }) {
+export function renderPdf({ number, ocr = null, statement, customer, company, issueDate, message = '', preview = false }) {
   const t = TEXT[customer.language === 'en' ? 'en' : 'sv']
   const isReminder = statement.kind === 'reminder'
   const cur = statement.currency
@@ -186,7 +186,7 @@ export function renderPdf({ number, statement, customer, company, issueDate, mes
 
   // Payment box
   y += 10
-  const payLines = [`${t.ref}: ${number}`, ...(company.paymentLines ?? [])]
+  const payLines = [ocr ? `${t.ref}: OCR ${ocr}` : `${t.ref}: ${number}`, ...(company.paymentLines ?? [])]
   const boxH = 24 + payLines.length * 11
   page.rect(M, y, W - 2 * M, boxH)
   page.text(M + 10, y + 14, t.payment, { size: 8, gray: 0.4 })

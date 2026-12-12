@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { createClient, McpError } from './lib/mcp.mjs'
@@ -8,12 +9,15 @@ import { buildStatement } from './lib/statement.mjs'
 import { renderPdf } from './lib/pdf.mjs'
 import { createStore } from './lib/store.mjs'
 import { today, addDays, ore } from './lib/money.mjs'
+import { createDemoClient, DEMO_COMPANY } from './lib/demo.mjs'
+import { ocrFor } from './lib/ocr.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
 /** The whole app as a request handler, so tests can drive it with a fake Accounted. */
 export function createApp({ dataDir, fetchImpl = fetch } = {}) {
-  const store = createStore(dataDir ?? join(here, 'data'))
+  const realStore = createStore(dataDir ?? join(here, 'data'))
+  let store = realStore // demo mode swaps in a throwaway store so sample data never touches the real one
   let client = null // lives in memory only; the key is never written to disk
 
   const json = (res, status, body) => {
@@ -53,13 +57,21 @@ export function createApp({ dataDir, fetchImpl = fetch } = {}) {
   })
 
   const routes = {
-    'GET /api/state': async () => ({ ...store.state(), connected: Boolean(client) }),
+    'GET /api/state': async () => ({ ...store.state(), connected: Boolean(client), demo: Boolean(client?.demo) }),
+
+    'POST /api/connect-demo': async () => {
+      store = createStore(mkdtempSync(join(tmpdir(), 'samlingsfaktura-demo-')))
+      store.saveCompany(DEMO_COMPANY)
+      client = createDemoClient()
+      return { connected: true, demo: true }
+    },
 
     'POST /api/connect': async (body) => {
       if (!body.apiKey || !body.baseUrl) throw Object.assign(new Error('URL and API key are required'), { status: 400 })
       const c = createClient({ baseUrl: String(body.baseUrl), apiKey: String(body.apiKey), fetchImpl })
       const company = await loadCompany(c) // doubles as a key check
       client = c
+      store = realStore
       if (company && !store.state().company.name) store.saveCompany(company)
       return { connected: true, company: store.state().company }
     },
@@ -99,7 +111,7 @@ export function createApp({ dataDir, fetchImpl = fetch } = {}) {
       const company = companyFor(state)
       const row = store.addDocument({
         doc: { customerId: customer.id, customerName: customer.name, email: customer.email, kind: statement.kind, currency: statement.currency, payBy: statement.payBy, payAmount: statement.totals.pay, fee: statement.totals.fee, fingerprint: statement.fingerprint },
-        render: (number) => renderPdf({ number, statement, customer, company, issueDate: today(), message: state.settings.message }),
+        render: (number, seq) => renderPdf({ number, ocr: state.settings.showOcr ? ocrFor(seq) : null, statement, customer, company, issueDate: today(), message: state.settings.message }),
       })
       return { document: row }
     },
@@ -115,7 +127,7 @@ export function createApp({ dataDir, fetchImpl = fetch } = {}) {
       let attached = false
       if (booked.entryId) {
         try {
-          await attachPdf(client, { fileName: `${doc.number}.pdf`, pdf: readFileSync(store.pdfPath(doc.number)), entryId: booked.entryId, fetchImpl })
+          await attachPdf(client, { fileName: `${doc.number}.pdf`, pdf: readFileSync(store.pdfPath(doc.number)), entryId: booked.entryId, fetchImpl: client.demo ? async () => ({ ok: true, status: 200 }) : fetchImpl })
           attached = true
         } catch (err) {
           return { booked, attached, warning: `The fee is booked but the PDF could not be attached: ${err.message}` }

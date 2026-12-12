@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = {
   // reference rate plus 8 points and changes twice a year, so the user enters it.
   interestPercent: 0,
   message: '',
+  showOcr: true, // print an OCR reference (mod 10) derived from the document number
 }
 
 export function feeFor(settings, isConsumer) {

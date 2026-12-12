@@ -46,7 +46,7 @@
     <label class="row"><span>Accounted-adress</span><input id="baseUrl" placeholder="https://app.accounted.se" value=""></label>
     <label class="row"><span>API-nyckel</span><input id="apiKey" type="password" placeholder="gnubok_sk_..." autocomplete="off"></label>
     <p class="muted">Nyckeln skickas bara till din egen dator (denna server) och vidare till Accounted. Den sparas aldrig på disk.</p>
-    <div class="actions"><button class="pill primary" id="connectBtn">Anslut</button></div>
+    <div class="actions"><button class="pill primary" id="connectBtn">Anslut</button> <button class="pill" id="demoBtn">Prova demoläge (ingen nyckel behövs)</button></div>
     <div id="connectErr" class="err"></div>
   </section>
 
@@ -82,6 +82,9 @@ async function render() {
   tabs()
   if (!state.connected) { show('connect'); $('#tabs').classList.add('hide'); return }
   $('#tabs').classList.remove('hide')
+  const lead = $('.lead')
+  lead.dataset.t ??= lead.textContent
+  lead.textContent = state.demo ? 'DEMOLÄGE: exempeldata, inget skickas till Accounted och inget sparas på riktigt. Starta om appen för att ansluta på riktigt.' : lead.dataset.t
   show(tab)
   if (tab === 'overview') await renderOverview()
   if (tab === 'history') renderHistory()
@@ -177,6 +180,7 @@ function renderSettings() {
     <label class="row"><span>Dröjsmålsränta, % per år (0 = ingen)</span><input data-s="interestPercent" type="number" min="0" max="40" step="0.01" value="${s.interestPercent}"></label>
     <label class="row"><span>Dagar till betala senast</span><input data-s="payByDays" type="number" min="1" max="120" value="${s.payByDays}"></label>
     <label class="row"><span>Ta med ej förfallna</span><input data-s="includeNotDue" type="checkbox" ${s.includeNotDue ? 'checked' : ''}></label>
+    <label class="row"><span>Skriv ut OCR-referens (kräver att din bank/Bankgiro hanterar OCR)</span><input data-s="showOcr" type="checkbox" ${s.showOcr ? 'checked' : ''}></label>
     <label class="row"><span>Eget meddelande</span><textarea data-s="message" rows="2">${esc(s.message)}</textarea></label>
     <div class="actions"><button class="pill primary" id="save">Spara</button></div><div id="smsg" class="attn"></div>`
   el.querySelector('[data-s=feeMode]').value = s.feeMode
@@ -189,6 +193,9 @@ function renderSettings() {
   }
 }
 
+$('#demoBtn').onclick = async () => {
+  try { await api('/api/connect-demo', {}); render() } catch (e) { $('#connectErr').textContent = e.message }
+}
 $('#connectBtn').onclick = async () => {
   $('#connectErr').textContent = ''
   try { await api('/api/connect', { baseUrl: $('#baseUrl').value.trim(), apiKey: $('#apiKey').value.trim() }); $('#apiKey').value = ''; render() }
