@@ -34,9 +34,25 @@ Two ways to use it:
 - State-changing requests need a custom header and a same-origin check, so other websites cannot drive the local server.
 - Accounted's MCP endpoint refuses cross-site browser requests on purpose, which is why the calls go through this local server and not from the page.
 
-## Not verified
+## What is verified and what is not
 
-The app was built against the tool descriptions of Accounted's MCP server and tested against a fake server that follows them. It has **not** been run against a real Accounted account. Answer shapes (for example where the operation id and verifikat id sit) are read defensively; if a field is missing, the app says so and stops instead of guessing.
+Checked against a real hosted Accounted account (the exact tool calls the app makes, done by hand
+in one test company and reversed with storno afterwards):
+
+- Reading: company, invoice and customer lists (including the missing `customer_id`).
+- Booking the fee: staging answers with `operation_id`, approving with `confirmed: true` answers
+  with `data.journal_entry_id` and the voucher number, and a storno of the entry works.
+- Archiving: creating an upload slot answers with `upload_id`, `upload_url` and `upload_headers`;
+  linking a document to the verifikat answers with a staged `operation_id` that approves normally.
+
+Not verified:
+
+- The raw PUT of the PDF to `upload_url` and the answer of `accounted_complete_document_upload`
+  (the test sandbox could not reach the storage host; the legacy base64 upload was used to get a document id).
+- Any run of the app itself against a real instance (only its calls were reproduced by hand).
+- The `accounted_get_customer` fallback for customers without address.
+
+If a field is missing in an answer, the app says so and stops instead of guessing.
 
 ## Tests
 
