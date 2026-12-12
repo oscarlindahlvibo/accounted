@@ -1,0 +1,13 @@
+{
+  "name": "samlingsfaktura-lite",
+  "version": "0.1.0",
+  "description": "Samlingsfaktura and collective reminder for the hosted Accounted, over MCP. No dependencies.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "license": "AGPL-3.0-only"
+}
