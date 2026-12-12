@@ -49,7 +49,7 @@ test('preview, create, duplicate guard and stale fingerprint', async () => {
   const made = await app.api('/api/create', { customerId: 'c1', currency: 'SEK', kind: 'reminder', fingerprint: s.fingerprint })
   assert.equal(made.status, 200)
   assert.equal(made.json.data.document.number, 'SF-0001')
-  const pdf = readFileSync(join(app.dataDir, 'pdfs', 'SF-0001.pdf'))
+  const pdf = readFileSync(join(app.dataDir, 'pdfs-co-1', 'SF-0001.pdf'))
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-')
   assert.ok(pdf.toString('latin1').includes('SF-0001'))
 
@@ -87,6 +87,29 @@ test('book-fee stages 1510/3990, approves it, archives the PDF and links it; a s
 })
 
 test('the API key never reaches disk', async () => {
-  const data = readFileSync(join(app.dataDir, 'data.json'), 'utf8')
+  const data = readFileSync(join(app.dataDir, 'data-co-1.json'), 'utf8')
   assert.ok(!data.includes('gnubok_sk_test'))
+})
+
+test('companies are listed and the first one (the default) is selected', async () => {
+  const st = (await app.api('/api/state')).json.data
+  assert.deepEqual(st.companies.map((c) => c.id), ['co-1', 'co-2'])
+  assert.equal(st.companyId, 'co-1')
+})
+
+test('switching company aims every call at it and gives it its own number series and details', async () => {
+  const before = fake.calls.length
+  assert.equal((await app.api('/api/company', { companyId: 'nope' })).status, 400)
+  assert.equal((await app.api('/api/company', { companyId: 'co-2' })).status, 200)
+  const st = (await app.api('/api/state')).json.data
+  assert.equal(st.companyId, 'co-2')
+  assert.equal(st.company.name, 'Andra Bolaget AB') // not the first company's details
+  assert.deepEqual(st.documents, []) // not the first company's history
+  const ov = (await app.api('/api/overview')).json.data
+  assert.deepEqual(ov.rows, [])
+  const calls = fake.calls.slice(before).filter((c) => c.name !== 'accounted_list_companies')
+  assert.ok(calls.length > 0 && calls.every((c) => c.args.company_id === 'co-2'))
+  // back to company 1: its history is intact
+  await app.api('/api/company', { companyId: 'co-1' })
+  assert.ok((await app.api('/api/state')).json.data.documents.length >= 2)
 })

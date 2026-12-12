@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { createClient, McpError } from './lib/mcp.mjs'
-import { loadOpenInvoices, loadCustomers, attachCustomers, loadCompany, bookFee, attachPdf } from './lib/accounted.mjs'
+import { loadOpenInvoices, loadCustomers, attachCustomers, loadCompanies, enrichCustomer, bookFee, attachPdf } from './lib/accounted.mjs'
 import { buildStatement } from './lib/statement.mjs'
 import { renderPdf } from './lib/pdf.mjs'
 import { createStore } from './lib/store.mjs'
@@ -17,9 +17,22 @@ const here = dirname(fileURLToPath(import.meta.url))
 
 /** The whole app as a request handler, so tests can drive it with a fake Accounted. */
 export function createApp({ dataDir, fetchImpl = fetch } = {}) {
-  const realStore = createStore(dataDir ?? join(here, 'data'))
-  let store = realStore // demo mode swaps in a throwaway store so sample data never touches the real one
+  const realDir = dataDir ?? join(here, 'data')
+  let storeDir = realDir // demo mode swaps in a throwaway folder so sample data never touches the real one
+  let store = createStore(storeDir)
   let client = null // lives in memory only; the key is never written to disk
+  let companies = []
+  let companyId = null
+
+  /** Aim every Accounted call, the number series, settings and history at one company. */
+  function selectCompany(id) {
+    const c = companies.find((x) => x.id === id)
+    if (!c) throw Object.assign(new Error('Unknown company'), { status: 400 })
+    companyId = id
+    client.setCompany?.(id)
+    store = createStore(storeDir, id)
+    if (!store.state().company.name) store.saveCompany({ name: c.name, orgNumber: c.orgNumber })
+  }
 
   const json = (res, status, body) => {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
@@ -40,8 +53,9 @@ export function createApp({ dataDir, fetchImpl = fetch } = {}) {
   async function prepare({ customerId, currency = 'SEK', kind = 'reminder', payBy }) {
     const state = store.state()
     const { map, customers } = await groups()
-    const customer = customers.get(customerId)
-    if (!customer) throw Object.assign(new Error('Customer not found'), { status: 404 })
+    const found = customers.get(customerId)
+    if (!found) throw Object.assign(new Error('Customer not found'), { status: 404 })
+    const customer = await enrichCustomer(client, found)
     const pay = payBy ?? addDays(today(), state.settings.payByDays)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(pay) || pay < today() || pay > addDays(today(), 120)) {
       throw Object.assign(new Error('Pay-by must be between today and 120 days ahead'), { status: 400 })
@@ -64,23 +78,33 @@ export function createApp({ dataDir, fetchImpl = fetch } = {}) {
   })
 
   const routes = {
-    'GET /api/state': async () => ({ ...store.state(), connected: Boolean(client), demo: Boolean(client?.demo) }),
+    'GET /api/state': async () => ({ ...store.state(), connected: Boolean(client), demo: Boolean(client?.demo), companies, companyId }),
+
+    'POST /api/company': async (body) => {
+      requireClient()
+      selectCompany(String(body.companyId ?? ''))
+      return { companyId }
+    },
 
     'POST /api/connect-demo': async () => {
-      store = createStore(mkdtempSync(join(tmpdir(), 'samlingsfaktura-demo-')))
-      store.saveCompany(DEMO_COMPANY)
+      storeDir = mkdtempSync(join(tmpdir(), 'samlingsfaktura-demo-'))
       client = createDemoClient()
+      companies = await loadCompanies(client)
+      selectCompany(companies.find((c) => c.isDefault).id)
+      store.saveCompany(DEMO_COMPANY)
       return { connected: true, demo: true }
     },
 
     'POST /api/connect': async (body) => {
       if (!body.apiKey || !body.baseUrl) throw Object.assign(new Error('URL and API key are required'), { status: 400 })
       const c = createClient({ baseUrl: String(body.baseUrl), apiKey: String(body.apiKey), fetchImpl })
-      const company = await loadCompany(c) // doubles as a key check
+      const list = await loadCompanies(c) // doubles as a key check
+      if (list.length === 0) throw Object.assign(new Error('The key reaches no company'), { status: 400 })
       client = c
-      store = realStore
-      if (company && !store.state().company.name) store.saveCompany(company)
-      return { connected: true, company: store.state().company }
+      storeDir = realDir
+      companies = list
+      selectCompany((list.find((x) => x.isDefault) ?? list[0]).id)
+      return { connected: true, company: store.state().company, companies, companyId }
     },
 
     'PUT /api/settings': async (body) => {

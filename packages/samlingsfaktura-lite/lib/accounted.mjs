@@ -57,13 +57,19 @@ export function attachCustomers(invoices, customers) {
   return { invoices: matched, skipped: [...skipped].map(([name, reason]) => ({ name, reason })) }
 }
 
+/**
+ * All customers. The hosted service pages with limit/offset and says has_more; an older
+ * self-hosted version takes neither parameter and returns everything at once, so the first call
+ * carries no paging parameters and only a has_more answer triggers more calls.
+ */
 export async function loadCustomers(client) {
   const out = []
-  for (let page = 0; page < 20; page++) {
-    const data = await client.call('accounted_list_customers', { limit: 200, offset: page * 200 })
-    const rows = listOf(data, ['customers'])
-    out.push(...rows)
-    if (rows.length < 200) break
+  let args = {}
+  for (let page = 0; page < 50; page++) {
+    const data = await client.call('accounted_list_customers', args)
+    out.push(...listOf(data, ['customers']))
+    if (!data?.has_more) break
+    args = { limit: 200, offset: data.next_offset ?? out.length }
   }
   return new Map(
     out.map((c) => [
@@ -83,10 +89,33 @@ export async function loadCustomers(client) {
   )
 }
 
-export async function loadCompany(client) {
+/** Some versions leave the address out of the customer list; ask for the full record then. Failures are not fatal. */
+export async function enrichCustomer(client, customer) {
+  if (customer.address || customer.postalCode) return customer
+  try {
+    const data = await client.call('accounted_get_customer', { customer_id: customer.id })
+    return {
+      ...customer,
+      address: findKey(data, 'address_line1') ?? '',
+      postalCode: findKey(data, 'postal_code') ?? '',
+      city: findKey(data, 'city') ?? customer.city,
+    }
+  } catch {
+    return customer
+  }
+}
+
+/** Every company the key can reach, default first. */
+export async function loadCompanies(client) {
   const data = await client.call('accounted_list_companies', {})
-  const c = listOf(data, ['companies'])[0]
-  return c ? { name: c.name ?? c.company_name ?? '', orgNumber: c.org_number ?? c.orgNumber ?? '' } : null
+  return listOf(data, ['companies']).map((c) => ({
+    id: c.company_id ?? c.id,
+    name: c.name ?? c.company_name ?? '',
+    orgNumber: c.org_number ?? c.orgNumber ?? '',
+    entityType: c.entity_type ?? null,
+    isDefault: Boolean(c.is_default),
+    canWrite: c.access ? c.access === 'write' : true,
+  })).filter((c) => c.id)
 }
 
 /**

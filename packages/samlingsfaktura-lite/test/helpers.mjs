@@ -31,15 +31,21 @@ export function startFakeAccounted({ rejectKey = false } = {}) {
     const { id, params } = JSON.parse(body)
     const { name, arguments: args } = params
     calls.push({ name, args })
-    const ok = (data) => {
+    const ok = (data, isError = false) => {
       res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data } }))
+      res.end(JSON.stringify({ jsonrpc: '2.0', id, result: { isError, content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data } }))
     }
     const base = `http://127.0.0.1:${server.address().port}`
     switch (name) {
-      case 'accounted_list_companies': return ok({ companies: [{ name: 'Mitt Bolag AB', org_number: '556677-8899' }] })
-      case 'accounted_list_invoices': return ok({ invoices: invoices.filter((i) => i.status === args.status).concat(args.status === 'sent' ? [] : []) })
-      case 'accounted_list_customers': return ok({ customers })
+      case 'accounted_list_companies': return ok({ companies: [
+        { company_id: 'co-1', name: 'Mitt Bolag AB', org_number: '556677-8899', is_default: true, access: 'write' },
+        { company_id: 'co-2', name: 'Andra Bolaget AB', org_number: '559900-1122', is_default: false, access: 'write' },
+      ] })
+      case 'accounted_list_invoices': return ok({ invoices: args.company_id === 'co-2' ? [] : invoices.filter((i) => i.status === args.status).concat(args.status === 'sent' ? [] : []) })
+      case 'accounted_list_customers':
+        // like the self-hosted version: no paging parameters accepted, everything returned at once
+        if ('limit' in args || 'offset' in args) return ok({ error: { message_en: 'Unrecognized keys: limit, offset' } }, true)
+        return ok({ customers: args.company_id === 'co-2' ? [] : customers })
       case 'accounted_create_voucher': return ok({ staged: true, operation_id: 'op-voucher' })
       case 'accounted_approve_pending_operation': return ok(args.operation_id === 'op-voucher' ? { committed: true, journal_entry_id: 'je-1', voucher_number: 'A12' } : { committed: true })
       case 'accounted_create_document_upload': return ok({ upload_id: 'up-1', upload_url: `${base}/upload/up-1`, upload_headers: { 'Content-Type': 'application/pdf' } })

@@ -3,9 +3,12 @@ import { join } from 'node:path'
 import { DEFAULT_SETTINGS, formatNumber } from './statement.mjs'
 
 /** Local JSON store: settings, company details, the number counter and the document history. Never holds the API key. */
-export function createStore(dir) {
-  mkdirSync(join(dir, 'pdfs'), { recursive: true })
-  const file = join(dir, 'data.json')
+export function createStore(dir, companyId = null) {
+  // One data file, number series and PDF folder per company: each company has its own series.
+  if (companyId && !/^[A-Za-z0-9-]{1,64}$/.test(companyId)) throw new Error('Invalid company id')
+  const pdfDir = companyId ? `pdfs-${companyId}` : 'pdfs'
+  mkdirSync(join(dir, pdfDir), { recursive: true })
+  const file = join(dir, companyId ? `data-${companyId}.json` : 'data.json')
   const read = () =>
     existsSync(file)
       ? JSON.parse(readFileSync(file, 'utf8'))
@@ -38,7 +41,7 @@ export function createStore(dir) {
       d.nextSeq = seq + 1
       const row = { ...doc, id: `d${seq}`, seq, number, createdAt: new Date().toISOString(), feeBooked: false }
       d.documents.unshift(row)
-      writeFileSync(join(dir, 'pdfs', `${number}.pdf`), render(number, seq))
+      writeFileSync(join(dir, pdfDir, `${number}.pdf`), render(number, seq))
       write(d)
       return row
     },
@@ -53,6 +56,6 @@ export function createStore(dir) {
       write(d)
       return row
     },
-    pdfPath: (number) => join(dir, 'pdfs', `${number}.pdf`),
+    pdfPath: (number) => join(dir, pdfDir, `${number}.pdf`),
   }
 }

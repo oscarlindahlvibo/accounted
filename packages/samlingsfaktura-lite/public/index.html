@@ -40,6 +40,7 @@
 <main>
   <h1>Samlingsfaktura</h1>
   <p class="lead">Samla en kunds öppna fakturor i ett dokument med eget nummer. Inget bokförs förrän du trycker på knappen för det.</p>
+  <div id="companyBar" class="hide" style="margin:0 0 12px"><label class="muted">Bolag <select id="companySel"></select></label></div>
   <nav id="tabs"></nav>
 
   <section id="connect" class="hide">
@@ -82,6 +83,10 @@ async function render() {
   tabs()
   if (!state.connected) { show('connect'); $('#tabs').classList.add('hide'); return }
   $('#tabs').classList.remove('hide')
+  const bar = $('#companyBar')
+  bar.classList.toggle('hide', !(state.connected && (state.companies ?? []).length > 1))
+  $('#companySel').innerHTML = state.companies.map((c) => `<option value="${esc(c.id)}" ${c.id === state.companyId ? 'selected' : ''}>${esc(c.name)} (${esc(c.orgNumber)})</option>`).join('')
+  $('#companySel').onchange = async (e) => { try { await api('/api/company', { companyId: e.target.value }); render() } catch (err) { alert(err.message) } }
   const lead = $('.lead')
   lead.dataset.t ??= lead.textContent
   lead.textContent = state.demo ? 'DEMOLÄGE: exempeldata, inget skickas till Accounted och inget sparas på riktigt. Starta om appen för att ansluta på riktigt.' : lead.dataset.t

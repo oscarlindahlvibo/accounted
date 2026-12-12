@@ -65,3 +65,14 @@ total and the payment box) and upload a logo (PNG or JPEG, max 400 KB). PNG tran
 kept. The logo is stored as part of your company details in the local data folder, never sent
 anywhere except into your own PDFs. Limits: 8-bit non-interlaced PNG, RGB or grayscale JPEG
 (not CMYK).
+
+## Several companies, hosted and self-hosted
+
+If your key reaches several companies, a company picker appears above the tabs. Every call to
+Accounted is then aimed at the chosen company, and each company has its own number series,
+company details, settings, history and PDF folder in the data folder (`data-<company id>.json`).
+Document numbers are therefore per company.
+
+The app was checked read-only against both the hosted Accounted and a self-hosted version.
+They differ slightly (the self-hosted customer list takes no paging parameters and has no
+address fields, the invoice list carries `customer_name` but no `customer_id`); the app handles both.

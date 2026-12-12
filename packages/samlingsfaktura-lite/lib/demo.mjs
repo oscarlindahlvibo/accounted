@@ -63,13 +63,19 @@ export function createDemoClient() {
     { id: 'demo-3', name: 'Nordic Trading OY', email: 'ap@nordic.example', customer_type: 'eu_business', language: 'en', address_line1: 'Mannerheimintie 4', postal_code: '00100', city: 'Helsinki' },
   ]
   let n = 0
+  let company = null
   return {
     demo: true,
+    setCompany(id) { company = id },
     async call(name, args = {}) {
+      const second = (args.company_id ?? company) === 'demo-company-2' // the second demo company has no open invoices
       switch (name) {
-        case 'accounted_list_invoices': return { invoices: args.offset ? [] : invoices.filter((i) => i.status === args.status) }
-        case 'accounted_list_customers': return { customers: args.offset ? [] : customers }
-        case 'accounted_list_companies': return { companies: [{ name: DEMO_COMPANY.name, org_number: DEMO_COMPANY.orgNumber }] }
+        case 'accounted_list_invoices': return { invoices: args.offset || second ? [] : invoices.filter((i) => i.status === args.status) }
+        case 'accounted_list_customers': return { customers: second ? [] : customers }
+        case 'accounted_list_companies': return { companies: [
+          { company_id: 'demo-company-1', name: DEMO_COMPANY.name, org_number: DEMO_COMPANY.orgNumber, is_default: true, access: 'write' },
+          { company_id: 'demo-company-2', name: 'Demo Fastigheter AB', org_number: '559000-1111', is_default: false, access: 'write' },
+        ] }
         case 'accounted_create_voucher': return { operation_id: `demo-op-${++n}` }
         case 'accounted_approve_pending_operation': return { journal_entry_id: `demo-entry-${n}`, voucher_number: 1000 + n }
         case 'accounted_create_document_upload': return { upload_url: 'demo://upload', upload_id: 'demo-upload' }

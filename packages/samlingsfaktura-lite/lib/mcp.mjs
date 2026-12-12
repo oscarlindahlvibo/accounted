@@ -40,9 +40,11 @@ export function toolData(result) {
 
 export function createClient({ baseUrl, apiKey, fetchImpl = fetch }) {
   let nextId = 1
+  let companyId = null // when set, every call is aimed at this company
   const base = baseUrl.replace(/\/+$/, '')
 
   async function call(name, args = {}) {
+    if (companyId && name !== 'accounted_list_companies' && args.company_id === undefined) args = { ...args, company_id: companyId }
     const res = await fetchImpl(base + PATH, {
       method: 'POST',
       headers: {
@@ -63,7 +65,7 @@ export function createClient({ baseUrl, apiKey, fetchImpl = fetch }) {
     }
     return toolData(rpc.result)
   }
-  return { call }
+  return { call, setCompany: (id) => { companyId = id || null } }
 }
 
 /** First array found under one of the usual list keys, or the value itself when it is an array. */
