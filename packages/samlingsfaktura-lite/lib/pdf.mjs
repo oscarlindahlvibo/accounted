@@ -37,20 +37,34 @@ function literal(text) {
   return out + ')'
 }
 
+/** "#rrggbb" to PDF "r g b" (0..1), or null when it is not a valid hex color. */
+export function rgbOf(hex) {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(String(hex ?? ''))
+  if (!m) return null
+  const n = parseInt(m[1], 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => (v / 255).toFixed(3)).join(' ')
+}
+
 class Page {
   constructor() {
     this.ops = []
   }
-  text(x, y, str, { size = 9, bold = false, align = 'left', gray = 0 } = {}) {
+  fillRect(x, y, w, h, rgb) {
+    this.ops.push(`${rgb} rg ${x} ${(H - y - h).toFixed(2)} ${w} ${h} re f`)
+  }
+  image(name, x, y, w, h) {
+    this.ops.push(`q ${w} 0 0 ${h} ${x} ${(H - y - h).toFixed(2)} cm /${name} Do Q`)
+  }
+  text(x, y, str, { size = 9, bold = false, align = 'left', gray = 0, rgb = null } = {}) {
     const w = textWidth(str, size, bold)
     const px = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x
-    this.ops.push(`BT ${gray} g /${bold ? 'F2' : 'F1'} ${size} Tf ${px.toFixed(2)} ${(H - y).toFixed(2)} Td ${literal(str)} Tj ET`)
+    this.ops.push(`BT ${rgb ? `${rgb} rg` : `${gray} g`} /${bold ? 'F2' : 'F1'} ${size} Tf ${px.toFixed(2)} ${(H - y).toFixed(2)} Td ${literal(str)} Tj ET`)
   }
-  line(x1, y1, x2, y2, width = 0.5, gray = 0.6) {
-    this.ops.push(`${gray} G ${width} w ${x1} ${(H - y1).toFixed(2)} m ${x2} ${(H - y2).toFixed(2)} l S`)
+  line(x1, y1, x2, y2, width = 0.5, gray = 0.6, rgb = null) {
+    this.ops.push(`${rgb ? `${rgb} RG` : `${gray} G`} ${width} w ${x1} ${(H - y1).toFixed(2)} m ${x2} ${(H - y2).toFixed(2)} l S`)
   }
-  rect(x, y, w, h, width = 0.5, gray = 0.6) {
-    this.ops.push(`${gray} G ${width} w ${x} ${(H - y - h).toFixed(2)} ${w} ${h} re S`)
+  rect(x, y, w, h, width = 0.5, gray = 0.6, rgb = null) {
+    this.ops.push(`${rgb ? `${rgb} RG` : `${gray} G`} ${width} w ${x} ${(H - y - h).toFixed(2)} ${w} ${h} re S`)
   }
   stream() {
     return this.ops.join('\n')
@@ -85,10 +99,11 @@ const TEXT = {
  * customer: { name, address, postalCode, city, orgNumber, language }
  * statement: from buildStatement. Returns a Buffer with the PDF.
  */
-export function renderPdf({ number, ocr = null, statement, customer, company, issueDate, message = '', preview = false }) {
+export function renderPdf({ number, ocr = null, logo = null, statement, customer, company, issueDate, message = '', preview = false }) {
   const t = TEXT[customer.language === 'en' ? 'en' : 'sv']
   const isReminder = statement.kind === 'reminder'
   const cur = statement.currency
+  const accent = rgbOf(company.accent)
   const pages = []
   let page = new Page()
   pages.push(page)
@@ -96,13 +111,23 @@ export function renderPdf({ number, ocr = null, statement, customer, company, is
   const footer = (p) =>
     p.text(W / 2, H - 26, [company.name, company.orgNumber && `${t.orgNo} ${company.orgNumber}`, company.vatNumber && `${t.vat} ${company.vatNumber}`].filter(Boolean).join('  |  '), { size: 7.5, align: 'center', gray: 0.4 })
 
-  // Header
-  page.text(M, 52, company.name ?? '', { size: 13, bold: true })
-  let y = 66
+  // Header: optional accent bar and logo, then the company block
+  if (accent) page.fillRect(0, 0, W, 8, accent)
+  let y = 52
+  if (logo) {
+    const scale = Math.min(150 / logo.width, 48 / logo.height)
+    const lw = logo.width * scale
+    const lh = logo.height * scale
+    page.image('Im1', M, 30, lw, lh)
+    y = 30 + lh + 16
+  }
+  page.text(M, y, company.name ?? '', { size: 13, bold: true })
+  y += 14
   for (const l of [company.address, [company.postalCode, company.city].filter(Boolean).join(' '), company.orgNumber && `${t.orgNo} ${company.orgNumber}`, company.email]) {
     if (l) { page.text(M, y, l, { size: 9, gray: 0.35 }); y += 11 }
   }
-  page.text(W - M, 52, isReminder ? t.reminder : t.invoice, { size: 18, bold: true, align: 'right' })
+  const headerBottom = y
+  page.text(W - M, 52, isReminder ? t.reminder : t.invoice, { size: 18, bold: true, align: 'right', rgb: accent })
   const meta = [[t.number, number], [t.date, issueDate], [t.payBy, statement.payBy]]
   meta.forEach(([k, v], i) => {
     page.text(W - M - 70, 72 + i * 12, k, { size: 9, align: 'right', gray: 0.4 })
@@ -110,7 +135,7 @@ export function renderPdf({ number, ocr = null, statement, customer, company, is
   })
 
   // Customer
-  y = 128
+  y = Math.max(128, headerBottom + 18)
   page.text(M, y, t.customer, { size: 8, gray: 0.4 })
   y += 12
   page.text(M, y, customer.name, { size: 9.5, bold: true }); y += 11
@@ -130,7 +155,7 @@ export function renderPdf({ number, ocr = null, statement, customer, company, is
     p.text(col.days, yy, t.days, { size: 8, bold: true, align: 'right' })
     if (showInterest) p.text(col.int, yy, t.interest, { size: 8, bold: true, align: 'right' })
     p.text(col.amt, yy, t.remaining, { size: 8, bold: true, align: 'right' })
-    p.line(M, yy + 4, W - M, yy + 4, 1, 0.1)
+    p.line(M, yy + 4, W - M, yy + 4, 1, 0.1, accent)
   }
   y = Math.max(y + 24, 200)
   head(page, y)
@@ -177,10 +202,10 @@ export function renderPdf({ number, ocr = null, statement, customer, company, is
   } else {
     row(t.allOpen, fmt(tt.invoices, cur))
   }
-  page.line(tx, y - 4, W - M, y - 4, 1, 0.1)
+  page.line(tx, y - 4, W - M, y - 4, 1, 0.1, accent)
   y += 8
   page.text(tx, y, isReminder ? t.payNow : t.payAll, { size: 11, bold: true })
-  page.text(W - M, y, fmt(tt.pay, cur), { size: 11, bold: true, align: 'right' })
+  page.text(W - M, y, fmt(tt.pay, cur), { size: 11, bold: true, align: 'right', rgb: accent })
   y += 15
   if (cur !== 'SEK' && tt.fee > 0) row(t.feeSek, fmt(tt.fee, 'SEK'))
 
@@ -188,7 +213,7 @@ export function renderPdf({ number, ocr = null, statement, customer, company, is
   y += 10
   const payLines = [ocr ? `${t.ref}: OCR ${ocr}` : `${t.ref}: ${number}`, ...(company.paymentLines ?? [])]
   const boxH = 24 + payLines.length * 11
-  page.rect(M, y, W - 2 * M, boxH)
+  page.rect(M, y, W - 2 * M, boxH, accent ? 1 : 0.5, 0.6, accent)
   page.text(M + 10, y + 14, t.payment, { size: 8, gray: 0.4 })
   payLines.forEach((l, i) => page.text(M + 10, y + 27 + i * 11, l, { size: 9, bold: i === 0 }))
   y += boxH + 16
@@ -196,32 +221,53 @@ export function renderPdf({ number, ocr = null, statement, customer, company, is
   page.text(M, y, isReminder ? t.noteReminder : t.noteInvoice, { size: 7.5, gray: 0.4 })
   footer(page)
 
-  if (preview) pages.forEach((p) => p.text(W / 2, 470, 'FÖRHANDSVISNING', { size: 44, align: 'center', gray: 0.9 }))
-  return assemble(pages)
+  if (preview) pages.forEach((p) => p.text(W / 2, 640, 'FÖRHANDSVISNING', { size: 44, align: 'center', gray: 0.9 }))
+  return assemble(pages, logo)
 }
 
-function assemble(pages) {
+function assemble(pages, logo = null) {
   const objs = []
   const add = (s) => objs.push(s) // 1-based index = objs.length
+  const imgObj = 5 + pages.length * 2 // first object after the pages
   add('<< /Type /Catalog /Pages 2 0 R >>')
   const kids = pages.map((_, i) => `${5 + i * 2} 0 R`).join(' ')
   add(`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`)
   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>')
   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>')
+  const xobjects = logo ? ` /XObject << /Im1 ${imgObj} 0 R >>` : ''
   pages.forEach((p, i) => {
-    add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6 + i * 2} 0 R >>`)
+    add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xobjects} >> /Contents ${6 + i * 2} 0 R >>`)
     const body = p.stream()
     add(`<< /Length ${Buffer.byteLength(body, 'latin1')} >>\nstream\n${body}\nendstream`)
   })
-  let out = '%PDF-1.4\n'
+  const binary = new Map() // object index (0-based) to raw stream bytes
+  if (logo) {
+    const filter = logo.kind === 'jpeg' ? '/DCTDecode' : '/FlateDecode'
+    const mask = logo.alpha ? ` /SMask ${imgObj + 1} 0 R` : ''
+    binary.set(objs.length, { dict: `<< /Type /XObject /Subtype /Image /Width ${logo.width} /Height ${logo.height} /ColorSpace ${logo.colorSpace} /BitsPerComponent 8 /Filter ${filter}${mask} /Length ${logo.data.length} >>`, bytes: logo.data })
+    add('')
+    if (logo.alpha) {
+      binary.set(objs.length, { dict: `<< /Type /XObject /Subtype /Image /Width ${logo.width} /Height ${logo.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${logo.alpha.length} >>`, bytes: logo.alpha })
+      add('')
+    }
+  }
+  const chunks = [Buffer.from('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n', 'latin1')]
+  let size = chunks[0].length
   const offsets = []
+  const push = (b) => { chunks.push(b); size += b.length }
   objs.forEach((o, i) => {
-    offsets.push(Buffer.byteLength(out, 'latin1'))
-    out += `${i + 1} 0 obj\n${o}\nendobj\n`
+    offsets.push(size)
+    const bin = binary.get(i)
+    if (bin) {
+      push(Buffer.from(`${i + 1} 0 obj\n${bin.dict}\nstream\n`, 'latin1'))
+      push(bin.bytes)
+      push(Buffer.from('\nendstream\nendobj\n', 'latin1'))
+    } else push(Buffer.from(`${i + 1} 0 obj\n${o}\nendobj\n`, 'latin1'))
   })
-  const xref = Buffer.byteLength(out, 'latin1')
-  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`
-  offsets.forEach((o) => (out += `${String(o).padStart(10, '0')} 00000 n \n`))
-  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
-  return Buffer.from(out, 'latin1')
+  const xref = size
+  let tail = `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`
+  offsets.forEach((o) => (tail += `${String(o).padStart(10, '0')} 00000 n \n`))
+  tail += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  push(Buffer.from(tail, 'latin1'))
+  return Buffer.concat(chunks)
 }

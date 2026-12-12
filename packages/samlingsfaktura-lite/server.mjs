@@ -11,6 +11,7 @@ import { createStore } from './lib/store.mjs'
 import { today, addDays, ore } from './lib/money.mjs'
 import { createDemoClient, DEMO_COMPANY } from './lib/demo.mjs'
 import { ocrFor } from './lib/ocr.mjs'
+import { parseImage, decodeDataUrl } from './lib/image.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -51,6 +52,11 @@ export function createApp({ dataDir, fetchImpl = fetch } = {}) {
     return { statement, customer, state }
   }
 
+  const logoFor = (state) => {
+    if (!state.company.logo) return null
+    try { return parseImage(decodeDataUrl(state.company.logo)) } catch { return null }
+  }
+
   const companyFor = (state) => ({
     ...state.company,
     paymentLines: String(state.company.payment ?? '').split('\n').map((s) => s.trim()).filter(Boolean),
@@ -76,7 +82,16 @@ export function createApp({ dataDir, fetchImpl = fetch } = {}) {
       return { connected: true, company: store.state().company }
     },
 
-    'PUT /api/settings': async (body) => ({ settings: store.saveSettings(body.settings ?? {}), company: store.saveCompany(body.company ?? {}) }),
+    'PUT /api/settings': async (body) => {
+      const company = { ...(body.company ?? {}) }
+      if (company.accent) {
+        if (!/^#[0-9a-fA-F]{6}$/.test(company.accent)) throw Object.assign(new Error('The accent color must be a hex color such as #1f6f5c'), { status: 400 })
+      }
+      if (company.logo) {
+        try { parseImage(decodeDataUrl(company.logo)) } catch (err) { throw Object.assign(new Error(err.message), { status: 400 }) }
+      }
+      return { settings: store.saveSettings(body.settings ?? {}), company: store.saveCompany(company) }
+    },
 
     'GET /api/overview': async () => {
       requireClient()
@@ -111,7 +126,7 @@ export function createApp({ dataDir, fetchImpl = fetch } = {}) {
       const company = companyFor(state)
       const row = store.addDocument({
         doc: { customerId: customer.id, customerName: customer.name, email: customer.email, kind: statement.kind, currency: statement.currency, payBy: statement.payBy, payAmount: statement.totals.pay, fee: statement.totals.fee, fingerprint: statement.fingerprint },
-        render: (number, seq) => renderPdf({ number, ocr: state.settings.showOcr ? ocrFor(seq) : null, statement, customer, company, issueDate: today(), message: state.settings.message }),
+        render: (number, seq) => renderPdf({ number, logo: logoFor(state), ocr: state.settings.showOcr ? ocrFor(seq) : null, statement, customer, company, issueDate: today(), message: state.settings.message }),
       })
       return { document: row }
     },
@@ -166,7 +181,7 @@ export function createApp({ dataDir, fetchImpl = fetch } = {}) {
         requireClient()
         const body = await readBody(req)
         const { statement, customer, state } = await prepare(body)
-        const pdf = renderPdf({ number: 'FÖRHANDSVISNING', statement, customer, company: companyFor(state), issueDate: today(), message: state.settings.message, preview: true })
+        const pdf = renderPdf({ number: `${state.settings.prefix}????`, logo: logoFor(state), statement, customer, company: companyFor(state), issueDate: today(), message: state.settings.message, preview: true })
         res.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store' })
         return res.end(pdf)
       }

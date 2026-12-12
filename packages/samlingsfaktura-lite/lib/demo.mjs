@@ -2,11 +2,48 @@
  * Demo mode: a stand-in for Accounted with sample data, so the app can be tried without an
  * account or an API key. It runs in memory and nothing leaves the computer.
  */
+import { deflateSync } from 'node:zlib'
 import { addDays, today } from './money.mjs'
+
+function crc32(buf) {
+  let c, crc = 0xffffffff
+  for (let i = 0; i < buf.length; i++) {
+    c = (crc ^ buf[i]) & 255
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    crc = (crc >>> 8) ^ c
+  }
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+/** A small RGBA PNG (a rounded green mark on a transparent background) so demo mode can show a logo. */
+export function demoLogoPng() {
+  const w = 240, h = 80
+  const raw = Buffer.alloc((w * 4 + 1) * h)
+  for (let y = 0; y < h; y++) {
+    raw[y * (w * 4 + 1)] = 0
+    for (let x = 0; x < w; x++) {
+      const o = y * (w * 4 + 1) + 1 + x * 4
+      const cx = x - 40, cy = y - 40
+      const inMark = cx * cx + cy * cy < 34 * 34
+      const inBar = x > 92 && x < 220 && y > 30 && y < 50
+      if (inMark || inBar) { raw[o] = 31; raw[o + 1] = 111; raw[o + 2] = 92; raw[o + 3] = inBar ? 255 : 255 }
+    }
+  }
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length)
+    const td = Buffer.concat([Buffer.from(type, 'latin1'), data])
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td))
+    return Buffer.concat([len, td, crc])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+}
 
 export const DEMO_COMPANY = {
   name: 'Demo Konsult AB', orgNumber: '556000-0000', address: 'Exempelgatan 1', postalCode: '111 22', city: 'Stockholm',
   email: 'faktura@demo.example', vatNumber: 'SE556000000001', payment: 'Bankgiro: 123-4567',
+  accent: '#1f6f5c', logo: `data:image/png;base64,${demoLogoPng().toString('base64')}`,
 }
 
 export function createDemoClient() {

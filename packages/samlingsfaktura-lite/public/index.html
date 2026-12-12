@@ -171,6 +171,8 @@ function renderSettings() {
   el.innerHTML = `
     <h3 style="margin:0 0 8px;font-weight:500">Ditt företag (visas på dokumentet)</h3>
     ${[['name', 'Företagsnamn'], ['orgNumber', 'Organisationsnummer'], ['address', 'Adress'], ['postalCode', 'Postnummer'], ['city', 'Ort'], ['email', 'E-post'], ['vatNumber', 'Momsreg.nr']].map(([k, l]) => `<label class="row"><span>${l}</span><input data-c="${k}" value="${esc(c[k])}"></label>`).join('')}
+    <label class="row"><span>Accentfärg på dokumentet</span><span><input type="checkbox" id="accentOn" ${c.accent ? 'checked' : ''}> <input type="color" id="accent" value="${esc(c.accent || '#1f6f5c')}"></span></label>
+    <label class="row"><span>Logotyp (PNG eller JPEG, max 400 kB)</span><span><input type="file" id="logoFile" accept="image/png,image/jpeg"> <span id="logoBox">${c.logo ? `<img src="${esc(c.logo)}" alt="" style="max-height:40px;vertical-align:middle"> <button class="pill" id="logoRm" type="button">Ta bort</button>` : ''}</span></span></label>
     <label class="row"><span>Betalningsuppgifter (en per rad)</span><textarea data-c="payment" rows="3" placeholder="Bankgiro: 123-4567">${esc(c.payment)}</textarea></label>
     <h3 style="margin:24px 0 8px;font-weight:500">Dokument</h3>
     <label class="row"><span>Prefix för nummerserie</span><input data-s="prefix" value="${esc(s.prefix)}" maxlength="12"></label>
@@ -184,10 +186,23 @@ function renderSettings() {
     <label class="row"><span>Eget meddelande</span><textarea data-s="message" rows="2">${esc(s.message)}</textarea></label>
     <div class="actions"><button class="pill primary" id="save">Spara</button></div><div id="smsg" class="attn"></div>`
   el.querySelector('[data-s=feeMode]').value = s.feeMode
+  let logo = c.logo || ''
+  const showLogo = () => { $('#logoBox').innerHTML = logo ? `<img src="${esc(logo)}" alt="" style="max-height:40px;vertical-align:middle"> <button class="pill" id="logoRm" type="button">Ta bort</button>` : ''; if ($('#logoRm')) $('#logoRm').onclick = () => { logo = ''; showLogo() } }
+  showLogo()
+  $('#logoFile').onchange = (e) => {
+    const f = e.target.files[0]
+    if (!f) return
+    if (f.size > 400000) { $('#smsg').textContent = 'Logotypen är större än 400 kB.'; e.target.value = ''; return }
+    const r = new FileReader()
+    r.onload = () => { logo = r.result; showLogo() }
+    r.readAsDataURL(f)
+  }
   $('#save').onclick = async () => {
     const settings = {}, company = {}
     el.querySelectorAll('[data-s]').forEach((i) => (settings[i.dataset.s] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? Number(i.value) : i.value))
     el.querySelectorAll('[data-c]').forEach((i) => (company[i.dataset.c] = i.value))
+    company.accent = $('#accentOn').checked ? $('#accent').value : ''
+    company.logo = logo
     settings.feeConsumer = Math.min(60, Math.max(0, settings.feeConsumer))
     try { await api('/api/settings', { settings, company }, 'PUT'); $('#smsg').textContent = 'Sparat.'; state = await api('/api/state') } catch (e) { $('#smsg').textContent = e.message }
   }

@@ -57,3 +57,11 @@ When "Skriv ut OCR-referens" is on (default), each document carries an OCR refer
 from its own sequence number: five digits, a length digit and a mod 10 (Luhn) check digit.
 It is unique per document. It only helps if your bank or Bankgiro handles OCR payments; turn
 it off in settings otherwise. This is not a full payment slip line and there is no bank app QR code.
+
+## Accent color and logo
+
+In settings you can pick an accent color (used for the top bar, the title, the table rule, the
+total and the payment box) and upload a logo (PNG or JPEG, max 400 KB). PNG transparency is
+kept. The logo is stored as part of your company details in the local data folder, never sent
+anywhere except into your own PDFs. Limits: 8-bit non-interlaced PNG, RGB or grayscale JPEG
+(not CMYK).
